@@ -186,3 +186,13 @@ from selected source; its developed diff/refusal proof is retained in delivery
 evidence. The original offline operator converter remains byte-identical to the
 previous fork source. No checkpoint assumption, runtime bridge or live converter
 use is introduced.
+
+Historical source notes preserve introduction-era names:
+`docs/environment-diagnostic-classification.md` describes protocol240;
+`docs/p6r-required-inference-upstreaming.md` names the former patch0058.
+For this frozen cohort the actual selected protocol is285 and that residual
+belongs to `0004-inference-relay-and-provider-evidence.patch`, as recorded in
+the current catalog. These historical labels are not current wire/queue IDs.
+The admission catalog likewise distinguishes protocol240 introduction from its
+continued selection under285. These reading clarifications do not change the
+locked runtime tree or artifacts.

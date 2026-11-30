@@ -964,6 +964,7 @@ These identify relevant checks; listing them does not assert that they passed fo
 
 - Build and controlled tests do not substitute for deployed workflow verification.
 - Required external-pool routing currently covers Claude and Codex. Native ACP providers, including newly available acp-antigravity and acp-fx, can use their own accounts when installed and enabled. A deployment claiming all admitted company inference uses the required pool must disable unsupported providers through native provider settings and verify the selected cohort; this refresh adds no arbitrary provider-ID core guard or relay implementation. Source evidence does not establish live routing acceptance.
+- Historical source notes docs/environment-diagnostic-classification.md and docs/p6r-required-inference-upstreaming.md describe introduction under protocol240 and old patch0058. Current selection is protocol285 and patch0004-inference-relay-and-provider-evidence.patch; those historical labels do not identify the current wire protocol or queue.
 
 ### Retirement condition
 
