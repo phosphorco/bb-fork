@@ -1,22 +1,12 @@
-From b2070f912aebf1e1fdc85bf8c6b66ce3ab721e0b Mon Sep 17 00:00:00 2001
+From 5aaefdc70d1fb48fbf1cf4b033e67c982ab82c67 Mon Sep 17 00:00:00 2001
 From: bb-machine <ubuntu@bb-machine>
 Date: Tue, 17 Nov 2026 08:24:10 +0100
 Subject: [PATCH] fix: show the current actor on optimistic messages
 
----
- .../current-message-author-owner.test.ts      | 119 +++++++++++++++
- .../current-message-author-owner.ts           |  55 +++++++
- .../thread-runtime-cache-owner.test.ts        | 142 ++++++++++++++++--
- .../thread-runtime-cache-owner.ts             |  13 ++
- .../thread-runtime-mutations.test.ts          | 134 ++++++++++++++++-
- apps/app/src/hooks/useWebSocket.ts            |  14 ++
- 6 files changed, 463 insertions(+), 14 deletions(-)
- create mode 100644 apps/app/src/hooks/cache-owners/current-message-author-owner.test.ts
- create mode 100644 apps/app/src/hooks/cache-owners/current-message-author-owner.ts
 
 diff --git a/apps/app/src/hooks/cache-owners/current-message-author-owner.test.ts b/apps/app/src/hooks/cache-owners/current-message-author-owner.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d99f71641fba574c2f0ebb6c7235de444414c6e9
+index 0000000000..d99f71641f
 --- /dev/null
 +++ b/apps/app/src/hooks/cache-owners/current-message-author-owner.test.ts
 @@ -0,0 +1,119 @@
@@ -141,7 +131,7 @@ index 0000000000000000000000000000000000000000..d99f71641fba574c2f0ebb6c7235de44
 +});
 diff --git a/apps/app/src/hooks/cache-owners/current-message-author-owner.ts b/apps/app/src/hooks/cache-owners/current-message-author-owner.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..40af129e01d4933ff51449ee1bf8f866b42aee0a
+index 0000000000..40af129e01
 --- /dev/null
 +++ b/apps/app/src/hooks/cache-owners/current-message-author-owner.ts
 @@ -0,0 +1,55 @@
@@ -201,7 +191,7 @@ index 0000000000000000000000000000000000000000..40af129e01d4933ff51449ee1bf8f866
 +  };
 +}
 diff --git a/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.test.ts b/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.test.ts
-index e1fb1742c8304f6f2f1181a38636e16fc06765a9..1241de6d53ef26a977d567ce0e96db46f03844ea 100644
+index e6e3151e91..2ac716535c 100644
 --- a/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.test.ts
 +++ b/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.test.ts
 @@ -1,4 +1,9 @@
@@ -215,7 +205,7 @@ index e1fb1742c8304f6f2f1181a38636e16fc06765a9..1241de6d53ef26a977d567ce0e96db46
  import type {
    SidebarBootstrapResponse,
    ThreadSearchResponse,
-@@ -107,6 +112,123 @@ function makeQueuedMessage(
+@@ -108,6 +113,123 @@ function makeQueuedMessage(
  }
  
  describe("thread runtime cache owner", () => {
@@ -339,47 +329,8 @@ index e1fb1742c8304f6f2f1181a38636e16fc06765a9..1241de6d53ef26a977d567ce0e96db46
    it("reconciles authoritative Plan cancellation across banner caches while preserving independent state", () => {
      const queryClient = createAppQueryClient({
        defaultOptions: { queries: { gcTime: Infinity, retry: false } },
-@@ -239,9 +361,9 @@ describe("thread runtime cache owner", () => {
-     });
-     expect(
-       queryClient
--        .getQueryData<
--          ThreadQueuedMessage[]
--        >(threadQueuedMessagesQueryKey("thread-1"))
-+        .getQueryData<ThreadQueuedMessage[]>(
-+          threadQueuedMessagesQueryKey("thread-1"),
-+        )
-         ?.map((queuedMessage) => ({
-           content: queuedMessage.content,
-           groupWithNext: queuedMessage.groupWithNext,
-@@ -269,9 +391,9 @@ describe("thread runtime cache owner", () => {
-     });
-     expect(
-       queryClient
--        .getQueryData<
--          ThreadQueuedMessage[]
--        >(threadQueuedMessagesQueryKey("thread-1"))
-+        .getQueryData<ThreadQueuedMessage[]>(
-+          threadQueuedMessagesQueryKey("thread-1"),
-+        )
-         ?.map((queuedMessage) => queuedMessage.id),
-     ).toEqual(["qmsg-first", "qmsg-edit", "qmsg-last"]);
- 
-@@ -886,9 +1008,9 @@ describe("thread runtime cache owner", () => {
- 
-     expect(
-       queryClient
--        .getQueryData<
--          ThreadQueuedMessage[]
--        >(threadQueuedMessagesQueryKey("thread-1"))
-+        .getQueryData<ThreadQueuedMessage[]>(
-+          threadQueuedMessagesQueryKey("thread-1"),
-+        )
-         ?.map((queuedMessage) => queuedMessage.id),
-     ).toEqual(["qmsg-3"]);
-     const timeline = queryClient.getQueryData<ThreadTimelineResponse>(
 diff --git a/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts b/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts
-index b17691cf9fdf195cb855a1625cf147a096caf22d..193647a720dc0092dc6c586170a0a604833dca58 100644
+index b17691cf9f..193647a720 100644
 --- a/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts
 +++ b/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts
 @@ -1,3 +1,4 @@
@@ -484,7 +435,7 @@ index b17691cf9fdf195cb855a1625cf147a096caf22d..193647a720dc0092dc6c586170a0a604
      input: queuedMessage.content,
      mode: request.mode,
 diff --git a/apps/app/src/hooks/mutations/thread-runtime-mutations.test.ts b/apps/app/src/hooks/mutations/thread-runtime-mutations.test.ts
-index 2275f3a84ba7001edc19a4f3f1656bf79809315f..925dbd07d3204dbb83c609e6db4a175ea4db2b5a 100644
+index 67d1e8cded..23c7f7ed05 100644
 --- a/apps/app/src/hooks/mutations/thread-runtime-mutations.test.ts
 +++ b/apps/app/src/hooks/mutations/thread-runtime-mutations.test.ts
 @@ -1,7 +1,10 @@
@@ -629,21 +580,8 @@ index 2275f3a84ba7001edc19a4f3f1656bf79809315f..925dbd07d3204dbb83c609e6db4a175e
    it("prefetches queued message detail as soon as a queued thread is created", async () => {
      const queryClient = createTestQueryClient();
      const mutation = new MutationObserver(
-@@ -447,9 +573,9 @@ describe("thread runtime mutations", () => {
- 
-     expect(
-       queryClient
--        .getQueryData<
--          ThreadQueuedMessage[]
--        >(threadQueuedMessagesQueryKey("thread-1"))
-+        .getQueryData<ThreadQueuedMessage[]>(
-+          threadQueuedMessagesQueryKey("thread-1"),
-+        )
-         ?.map((queuedMessage) => queuedMessage.id),
-     ).toEqual(["qmsg-2"]);
-   });
 diff --git a/apps/app/src/hooks/useWebSocket.ts b/apps/app/src/hooks/useWebSocket.ts
-index d905bb96b095bb87c5b2476f4c67cceffa60a1dd..628a87fbfd2ff88589a6f32450fc4a64443ebfcc 100644
+index d905bb96b0..628a87fbfd 100644
 --- a/apps/app/src/hooks/useWebSocket.ts
 +++ b/apps/app/src/hooks/useWebSocket.ts
 @@ -1,4 +1,5 @@
@@ -679,6 +617,3 @@ index d905bb96b095bb87c5b2476f4c67cceffa60a1dd..628a87fbfd2ff88589a6f32450fc4a64
        cacheEffects.dispose();
        unsubscribeConnected();
        unsubscribeArchivedThreadBrowsers();
--- 
-2.43.0
-
