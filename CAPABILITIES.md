@@ -480,7 +480,7 @@ Team plugins need explicit identity, facets and execution contracts without revi
   - State/API identities: `threadListEntrySchema.p6rParticipants`
   - Source: `packages/domain/src/thread.ts`
 - **thread.start accepts up to16 contextMagnetAdmissionAttempts and returns a started/failed union with up to32 constructed/accepted/failed-settlement observations. thread.rewind.prepare retains its separate bare providerThreadId result.**
-  - Why: The server needs honest provider admission receipts even when construction fails. The old bare thread.start result no longer meets this daemon schema. This is protocol240 cohort work; secret provenance and required external model catalog are documented under their own capabilities.
+  - Why: The server needs honest provider admission receipts even when construction fails. The old bare thread.start result no longer meets this daemon schema. This admission contract was introduced with protocol240 and remains selected with protocol285; secret provenance and required external model catalog are documented under their own capabilities.
   - Visibility: internal
   - State/API identities: `threadStartCommandSchema`, `threadStartAdmissionObservationSchema`, `threadStartResultSchema`, `threadRewindPrepareResultSchema`, `hostDaemonCommandRegistry`
   - Source: `packages/host-daemon-contract/src/commands.ts`
