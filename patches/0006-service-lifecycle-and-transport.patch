@@ -1,67 +1,11 @@
-From 3ccc8d1d8a6ec86c5d28508a998efb8e8e865078 Mon Sep 17 00:00:00 2001
+From 0e52f43a63af12dcab3392cada3af49c11e5cc57 Mon Sep 17 00:00:00 2001
 From: Cole Lawrence <cole@colelawrence.com>
 Date: Fri, 13 Nov 2026 20:23:59 -0300
 Subject: [PATCH] Service lifecycle and transport
 
----
- apps/desktop/package.json                     |   2 +-
- apps/desktop/scripts/packaged-app-launch.mjs  |   8 +-
- apps/desktop/test/packaged-app-launch.test.ts |   4 +-
- apps/host-daemon/src/ws.d.ts                  |   1 +
- apps/server/src/internal/events.ts            |  32 +-
- apps/server/src/internal/tool-calls.ts        |  74 +++--
- apps/server/src/routes/plugins.ts             |   8 +-
- apps/server/src/routes/projects.ts            |  24 +-
- apps/server/src/routes/system.ts              |  14 +-
- apps/server/src/server.ts                     | 160 +++++++++-
- .../hosts/host-environment-sync.test.ts       |   8 +-
- .../services/hosts/host-environment.test.ts   |  13 +-
- .../services/machines/environment-settings.ts |  42 ++-
- .../machines/environment-storage.test.ts      |  85 ++---
- .../services/machines/environment-storage.ts  |   4 +-
- .../services/machines/git-credentials.test.ts |   5 +
- .../src/services/machines/git-credentials.ts  |  10 +-
- .../plugins/plugin-agent-contributions.ts     |   1 +
- .../server/src/services/plugins/plugin-api.ts | 294 +++++++++++++++++-
- .../src/services/plugins/plugin-mentions.ts   |  93 +++++-
- .../services/plugins/plugin-p6r-dispatch.ts   | 191 ++++++++++++
- .../src/services/plugins/plugin-p6r-http.ts   |  53 ++++
- .../src/services/plugins/plugin-runtime.ts    | 101 +++++-
- .../plugins/plugin-service-internal.ts        |  19 ++
- .../src/services/plugins/plugin-service.ts    | 278 ++++++++++++++++-
- .../providers/provider-model-catalog-store.ts |  87 ++++--
- .../required-external-model-catalog.ts        |  71 +++++
- .../identity-and-native-projections.md        |  64 ++++
- .../src/services/system/execution-options.ts  |   7 +-
- .../src/services/system/periodic-sweeps.ts    |  28 +-
- .../threads/queued-message-dispatch.ts        |  31 +-
- apps/server/src/start-server.ts               | 128 +++++++-
- .../server/src/testing/test-fault-barriers.ts | 142 +++++++++
- apps/server/src/types.ts                      |   2 +
- apps/server/src/ws/client-protocol.ts         |   2 +-
- apps/server/src/ws/compression.ts             |   1 +
- apps/server/src/ws/hub.ts                     |  30 +-
- ...ltime-compression-threshold-native.test.ts |  82 +++++
- .../test/threads/queue-missed-wake.test.ts    | 165 ++++++++++
- packages/bb-app/src/launcher.ts               |  33 +-
- packages/bb-app/test/index.test.ts            | 150 +++++++--
- .../test/server-health-identity.test.ts       |  51 ++-
- .../db/src/data/queued-thread-messages.ts     |  11 +-
- plugins/browser-automation/README.md          |   5 +-
- plugins/browser-automation/runtime.test.ts    |  41 +++
- plugins/browser-automation/runtime.ts         |   1 -
- .../skills/browser-automation/SKILL.md        |   4 +-
- 47 files changed, 2387 insertions(+), 273 deletions(-)
- create mode 100644 apps/server/src/services/plugins/plugin-p6r-dispatch.ts
- create mode 100644 apps/server/src/services/plugins/plugin-p6r-http.ts
- create mode 100644 apps/server/src/services/providers/required-external-model-catalog.ts
- create mode 100644 apps/server/src/services/skills/builtin-skills/bb-plugin-authoring/references/identity-and-native-projections.md
- create mode 100644 apps/server/src/testing/test-fault-barriers.ts
- create mode 100644 apps/server/test/app/realtime-compression-threshold-native.test.ts
- create mode 100644 apps/server/test/threads/queue-missed-wake.test.ts
 
 diff --git a/apps/desktop/package.json b/apps/desktop/package.json
-index 46f7bc10a97d276a824b15a5db46c238bf7178ba..dfd27ba2f314e1bf442fa82ca93a9abea51639e2 100644
+index 46f7bc10a9..dfd27ba2f3 100644
 --- a/apps/desktop/package.json
 +++ b/apps/desktop/package.json
 @@ -54,7 +54,7 @@
@@ -74,7 +18,7 @@ index 46f7bc10a97d276a824b15a5db46c238bf7178ba..dfd27ba2f314e1bf442fa82ca93a9abe
      "electron-builder-squirrel-windows": "26.18.0",
      "esbuild": "^0.28.2",
 diff --git a/apps/desktop/scripts/packaged-app-launch.mjs b/apps/desktop/scripts/packaged-app-launch.mjs
-index 2a80c9098c01b7ab3b4f91f03ed06c34132542ea..bcee2ecc137e79f8d62903e6c53c60f0b718e0e7 100644
+index 2a80c9098c..bcee2ecc13 100644
 --- a/apps/desktop/scripts/packaged-app-launch.mjs
 +++ b/apps/desktop/scripts/packaged-app-launch.mjs
 @@ -1,7 +1,3 @@
@@ -88,7 +32,7 @@ index 2a80c9098c01b7ab3b4f91f03ed06c34132542ea..bcee2ecc137e79f8d62903e6c53c60f0
 +  return [`--user-data-dir=${userDataDir}`];
  }
 diff --git a/apps/desktop/test/packaged-app-launch.test.ts b/apps/desktop/test/packaged-app-launch.test.ts
-index c7b39689e8dedf1d8c9ee51f26800452015e5390..4f21513e041e96c8c4ae92bff701a2c287821d49 100644
+index c7b39689e8..4f21513e04 100644
 --- a/apps/desktop/test/packaged-app-launch.test.ts
 +++ b/apps/desktop/test/packaged-app-launch.test.ts
 @@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
@@ -108,7 +52,7 @@ index c7b39689e8dedf1d8c9ee51f26800452015e5390..4f21513e041e96c8c4ae92bff701a2c2
  
    it("keeps the Chromium sandbox on macOS", () => {
 diff --git a/apps/host-daemon/src/ws.d.ts b/apps/host-daemon/src/ws.d.ts
-index 7bff3fa4dce3bdbd354aef373c4dee346bba126b..e61be94edfca1cc224b3c1a71f92342b3fead3ac 100644
+index b83627d056..7472ab1c12 100644
 --- a/apps/host-daemon/src/ws.d.ts
 +++ b/apps/host-daemon/src/ws.d.ts
 @@ -6,6 +6,7 @@ declare module "ws" {
@@ -120,10 +64,10 @@ index 7bff3fa4dce3bdbd354aef373c4dee346bba126b..e61be94edfca1cc224b3c1a71f92342b
      zlibDeflateOptions?: { level?: number };
    }
 diff --git a/apps/server/src/internal/events.ts b/apps/server/src/internal/events.ts
-index eca9ddd2f2b92642a352b8989cc505a829dec995..b6cab33a360c57e949d4393d24aae87d1fd67d49 100644
+index 51977e640a..40a374a7df 100644
 --- a/apps/server/src/internal/events.ts
 +++ b/apps/server/src/internal/events.ts
-@@ -19,6 +19,7 @@ import type {
+@@ -18,6 +18,7 @@ import type {
    AcceptedDaemonEvent,
    AppendDaemonEventInput,
    AppendDaemonEventsResult,
@@ -131,7 +75,7 @@ index eca9ddd2f2b92642a352b8989cc505a829dec995..b6cab33a360c57e949d4393d24aae87d
  } from "@bb/db";
  import {
    hostDaemonEventBatchRequestSchema,
-@@ -77,6 +78,7 @@ import {
+@@ -76,6 +77,7 @@ import {
    observeStreamTraceEventBatch,
    observeTurnTraceEventBatch,
  } from "../services/system/turn-trace.js";
@@ -139,7 +83,7 @@ index eca9ddd2f2b92642a352b8989cc505a829dec995..b6cab33a360c57e949d4393d24aae87d
  
  interface ToStoredEventArgs {
    envelope: HostDaemonEventEnvelope;
-@@ -333,6 +335,27 @@ function notifyInsertedEventThreads(
+@@ -320,6 +322,27 @@ function notifyInsertedEventThreads(
    }
  }
  
@@ -167,7 +111,7 @@ index eca9ddd2f2b92642a352b8989cc505a829dec995..b6cab33a360c57e949d4393d24aae87d
  async function applyEventEffects(
    deps: LoggedPendingInteractionWorkSessionDeps,
    events: HostDaemonEventEnvelope[],
-@@ -837,6 +860,9 @@ export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
+@@ -834,6 +857,9 @@ export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
          throw error;
        }
        const events = ungroupHostDaemonEvents(payload.eventGroups);
@@ -177,7 +121,7 @@ index eca9ddd2f2b92642a352b8989cc505a829dec995..b6cab33a360c57e949d4393d24aae87d
        const { entries: ownedEntries, rejectedEvents } =
          resolvePostableEventBatchEntries(deps, {
            hostId: session.hostId,
-@@ -895,7 +921,11 @@ export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
+@@ -892,7 +918,11 @@ export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
        let appendResult: AppendDaemonEventsResult;
        try {
          appendResult = deps.db.transaction(
@@ -191,7 +135,7 @@ index eca9ddd2f2b92642a352b8989cc505a829dec995..b6cab33a360c57e949d4393d24aae87d
          );
        } catch (error) {
 diff --git a/apps/server/src/internal/tool-calls.ts b/apps/server/src/internal/tool-calls.ts
-index 06b1fd7ac17cd631079e834163a28bde206e26fc..1dde6b0e8a635f258b75b1391d5a77fd91127252 100644
+index 286205e74a..2f9e51c3c4 100644
 --- a/apps/server/src/internal/tool-calls.ts
 +++ b/apps/server/src/internal/tool-calls.ts
 @@ -8,6 +8,7 @@ import type { Hono } from "hono";
@@ -272,10 +216,10 @@ index 06b1fd7ac17cd631079e834163a28bde206e26fc..1dde6b0e8a635f258b75b1391d5a77fd
 +              throw error;
 +            });
 +          },
-           onDetachedResult: (result) =>
+           onDetachedResult: ({ response, wakeIdleThread, dispatch }) =>
              deliverDetachedToolResult(deps, {
                threadId: thread.id,
-@@ -118,12 +147,17 @@ export function registerInternalToolCallRoutes(app: Hono, deps: AppDeps): void {
+@@ -120,12 +149,17 @@ export function registerInternalToolCallRoutes(app: Hono, deps: AppDeps): void {
          return streamToolCallResponse(response, roundTrip);
        }
  
@@ -300,7 +244,7 @@ index 06b1fd7ac17cd631079e834163a28bde206e26fc..1dde6b0e8a635f258b75b1391d5a77fd
    );
  }
 diff --git a/apps/server/src/routes/plugins.ts b/apps/server/src/routes/plugins.ts
-index 4d364744218ed290e1d065592358762c92e5c72e..eed3236cdb6c345f8cc5431ec2a2bc7be6e3ce51 100644
+index 33e8709a73..47076fb547 100644
 --- a/apps/server/src/routes/plugins.ts
 +++ b/apps/server/src/routes/plugins.ts
 @@ -1,6 +1,6 @@
@@ -311,7 +255,7 @@ index 4d364744218ed290e1d065592358762c92e5c72e..eed3236cdb6c345f8cc5431ec2a2bc7b
  import { promisify } from "node:util";
  import { brotliCompress, constants as zlibConstants, gzip } from "node:zlib";
  import type { Context, Hono } from "hono";
-@@ -1034,12 +1034,18 @@ export function registerPluginRoutes(
+@@ -1080,12 +1080,18 @@ export function registerPluginRoutes(
        input,
        callerResolution.caller,
        context.req.raw.signal,
@@ -331,10 +275,10 @@ index 4d364744218ed290e1d065592358762c92e5c72e..eed3236cdb6c345f8cc5431ec2a2bc7b
              invalid_input: 400,
              forbidden: 403,
 diff --git a/apps/server/src/routes/projects.ts b/apps/server/src/routes/projects.ts
-index 9cb89d6844987ed5adfcca8ea92a43f0228a313a..94e7dcdd48380ab143eb5cbec2be076db0ca9a50 100644
+index 3741f7af67..ef3c45196d 100644
 --- a/apps/server/src/routes/projects.ts
 +++ b/apps/server/src/routes/projects.ts
-@@ -368,7 +368,11 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
+@@ -377,7 +377,11 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
      await deleteMachineEnvironmentVariable(deps.db, payload.name, project.id);
      deps.hub.notifySystem(["config-changed"]);
      return context.json(
@@ -347,7 +291,7 @@ index 9cb89d6844987ed5adfcca8ea92a43f0228a313a..94e7dcdd48380ab143eb5cbec2be076d
      );
    });
  
-@@ -388,7 +392,11 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
+@@ -397,7 +401,11 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
      );
      deps.hub.notifySystem(["config-changed"]);
      return context.json(
@@ -360,7 +304,7 @@ index 9cb89d6844987ed5adfcca8ea92a43f0228a313a..94e7dcdd48380ab143eb5cbec2be076d
      );
    });
  
-@@ -408,14 +416,22 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
+@@ -417,14 +425,22 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
      );
      deps.hub.notifySystem(["config-changed"]);
      return context.json(
@@ -386,10 +330,10 @@ index 9cb89d6844987ed5adfcca8ea92a43f0228a313a..94e7dcdd48380ab143eb5cbec2be076d
    });
  
 diff --git a/apps/server/src/routes/system.ts b/apps/server/src/routes/system.ts
-index 4ca6e71512c06aa67001382faed142abf6d3aba3..960609da2850f7e1a9c12c2922eb90f6b7669fad 100644
+index 18b67bd74c..50c8eb16bf 100644
 --- a/apps/server/src/routes/system.ts
 +++ b/apps/server/src/routes/system.ts
-@@ -270,7 +270,9 @@ export function registerSystemRoutes(
+@@ -274,7 +274,9 @@ export function registerSystemRoutes(
      );
      deps.lifecycleDedupers.providerModelCatalogs.markAllStale();
      deps.hub.notifySystem(["config-changed"]);
@@ -400,7 +344,7 @@ index 4ca6e71512c06aa67001382faed142abf6d3aba3..960609da2850f7e1a9c12c2922eb90f6
    });
  
    del(routes.deleteMachineEnvironmentVariable, async (context, payload) => {
-@@ -283,11 +285,13 @@ export function registerSystemRoutes(
+@@ -287,11 +289,13 @@ export function registerSystemRoutes(
      await deleteMachineEnvironmentVariable(deps.db, payload.name, null);
      deps.lifecycleDedupers.providerModelCatalogs.markAllStale();
      deps.hub.notifySystem(["config-changed"]);
@@ -416,7 +360,7 @@ index 4ca6e71512c06aa67001382faed142abf6d3aba3..960609da2850f7e1a9c12c2922eb90f6
    );
    put(routes.replaceMachineEnvironment, async (context, payload) => {
      if (getGateAuthKind(context) === "machine")
-@@ -299,7 +303,9 @@ export function registerSystemRoutes(
+@@ -303,7 +307,9 @@ export function registerSystemRoutes(
      await replaceMachineEnvironment(deps.db, deps.config.dataDir, payload);
      deps.lifecycleDedupers.providerModelCatalogs.markAllStale();
      deps.hub.notifySystem(["config-changed"]);
@@ -426,12 +370,12 @@ index 4ca6e71512c06aa67001382faed142abf6d3aba3..960609da2850f7e1a9c12c2922eb90f6
 +    );
    });
  
-   put(routes.generalSettings, (context, payload) => {
+   get(routes.quitStatus, (context) => {
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
-index e55037d2a0d4a5749ade86844029c7b333a79f5b..da1b346d00fd0d21c2611cd486d4cf06ab18b915 100644
+index 1ce30e77b9..d5a77f2e5f 100644
 --- a/apps/server/src/server.ts
 +++ b/apps/server/src/server.ts
-@@ -17,6 +17,9 @@ import {
+@@ -22,6 +22,9 @@ import {
    INSTALL_MACHINE_SCRIPT_PATH,
    INSTALL_MACHINE_WINDOWS_SCRIPT_PATH,
  } from "./install-machine-asset.js";
@@ -440,8 +384,8 @@ index e55037d2a0d4a5749ade86844029c7b333a79f5b..da1b346d00fd0d21c2611cd486d4cf06
 +import { hosts as hostsTable } from "@bb/db";
  import { createNodeWebSocket } from "@hono/node-ws";
  import {
-   declineWebSocketCompression,
-@@ -24,9 +27,11 @@ import {
+   declineSameMachineWebSocketCompression,
+@@ -29,9 +32,11 @@ import {
  } from "./ws/compression.js";
  import { createHash, randomUUID } from "node:crypto";
  import { readFile, stat } from "node:fs/promises";
@@ -454,7 +398,7 @@ index e55037d2a0d4a5749ade86844029c7b333a79f5b..da1b346d00fd0d21c2611cd486d4cf06
  import {
    APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
    terminalWebSocketQuerySchema,
-@@ -88,8 +93,18 @@ import {
+@@ -94,8 +99,18 @@ import {
  import {
    captureTrustedRemoteAddress,
    resolveRequestAccessRoute,
@@ -473,7 +417,7 @@ index e55037d2a0d4a5749ade86844029c7b333a79f5b..da1b346d00fd0d21c2611cd486d4cf06
  import { runEventLoopWork } from "./services/system/event-loop-work.js";
  import { runWithTelemetryRequest } from "./services/system/telemetry.js";
  import {
-@@ -164,6 +179,21 @@ type CloseWebSockets = () => Promise<void>;
+@@ -170,6 +185,21 @@ type CloseWebSockets = () => Promise<void>;
  type NodeWebSocketServer = ReturnType<typeof createNodeWebSocket>["wss"];
  type WebSocketCloseError = Error | undefined;
  
@@ -495,7 +439,7 @@ index e55037d2a0d4a5749ade86844029c7b333a79f5b..da1b346d00fd0d21c2611cd486d4cf06
  interface ServerApp {
    app: Hono;
    closeWebSockets: CloseWebSockets;
-@@ -512,21 +542,24 @@ export function createApp(
+@@ -518,21 +548,24 @@ export function createApp(
      }
      return runEventLoopWork(`${context.req.method} ${path}`, next);
    });
@@ -535,7 +479,7 @@ index e55037d2a0d4a5749ade86844029c7b333a79f5b..da1b346d00fd0d21c2611cd486d4cf06
    );
    const compressResponse = compress();
    const compressApiJson = apiJsonCompression();
-@@ -755,7 +788,92 @@ export function createApp(
+@@ -762,7 +795,92 @@ export function createApp(
      }
      return next();
    });
@@ -629,7 +573,7 @@ index e55037d2a0d4a5749ade86844029c7b333a79f5b..da1b346d00fd0d21c2611cd486d4cf06
      machineEnrollments: getMachineEnrollmentService(deps),
      db: deps.db,
      hub: deps.hub,
-@@ -768,6 +886,9 @@ export function createApp(
+@@ -775,6 +893,9 @@ export function createApp(
      getAppUrl: () => deps.config.appUrl ?? null,
      sharedPorts: deps.sharedPorts,
      providerRegistry: deps.providerRegistry,
@@ -639,7 +583,7 @@ index e55037d2a0d4a5749ade86844029c7b333a79f5b..da1b346d00fd0d21c2611cd486d4cf06
      pluginHostArtifacts: deps.pluginHostArtifacts,
      aiServices: deps.aiServices,
      ensureSharedPortTunnel: (hostId) =>
-@@ -891,6 +1012,11 @@ export function createApp(
+@@ -904,6 +1025,11 @@ export function createApp(
      notifyCatalogChanged: () => deps.hub.notifySystem(["plugins-changed"]),
      warn: (message) => deps.logger.warn(message),
    });
@@ -652,7 +596,7 @@ index e55037d2a0d4a5749ade86844029c7b333a79f5b..da1b346d00fd0d21c2611cd486d4cf06
    registerPromptHistoryRoutes(publicApi, deps);
    registerThreadSectionRoutes(publicApi, deps);
 diff --git a/apps/server/src/services/hosts/host-environment-sync.test.ts b/apps/server/src/services/hosts/host-environment-sync.test.ts
-index 980199ad9b68c83d741bfeb373df98fef90aec59..77d2e9f93c2a2e245086af903890ec27629869a9 100644
+index 980199ad9b..77d2e9f93c 100644
 --- a/apps/server/src/services/hosts/host-environment-sync.test.ts
 +++ b/apps/server/src/services/hosts/host-environment-sync.test.ts
 @@ -24,7 +24,9 @@ it("synchronizes configured variables to every connected host and reports real c
@@ -678,7 +622,7 @@ index 980199ad9b68c83d741bfeb373df98fef90aec59..77d2e9f93c2a2e245086af903890ec27
      hub.notifySystem(["config-changed"]);
      await vi.waitFor(() => expect(sent).toHaveLength(2));
 diff --git a/apps/server/src/services/hosts/host-environment.test.ts b/apps/server/src/services/hosts/host-environment.test.ts
-index 3c8cdc43f894bb0d9d77dab7eb4322d9e4f58526..0898684104f7ea2ca408fa4f68627472ef6886d9 100644
+index 3c8cdc43f8..0898684104 100644
 --- a/apps/server/src/services/hosts/host-environment.test.ts
 +++ b/apps/server/src/services/hosts/host-environment.test.ts
 @@ -69,7 +69,14 @@ it("gives every host user environment while forwarding automatic gh credentials
@@ -709,7 +653,7 @@ index 3c8cdc43f894bb0d9d77dab7eb4322d9e4f58526..0898684104f7ea2ca408fa4f68627472
      });
      const overridden = await resolveHostEnvironment(deps, {
 diff --git a/apps/server/src/services/machines/environment-settings.ts b/apps/server/src/services/machines/environment-settings.ts
-index 175c9a4242c1c8679b82bf947ae41678055b5dd9..b8e61b1c33b120485f4899ba9b4a8a5873664978 100644
+index 175c9a4242..b8e61b1c33 100644
 --- a/apps/server/src/services/machines/environment-settings.ts
 +++ b/apps/server/src/services/machines/environment-settings.ts
 @@ -18,6 +18,7 @@ export async function resolveUserMachineEnvironment(
@@ -778,7 +722,7 @@ index 175c9a4242c1c8679b82bf947ae41678055b5dd9..b8e61b1c33b120485f4899ba9b4a8a58
      builtInGit: variables.some((row) => row.name === "GH_TOKEN")
        ? {
 diff --git a/apps/server/src/services/machines/environment-storage.test.ts b/apps/server/src/services/machines/environment-storage.test.ts
-index fd341a6195479b114ee37baf7968ead3642e5b8b..f512c97b7b9f9912b0a445f2739761f34523bf26 100644
+index fd341a6195..f512c97b7b 100644
 --- a/apps/server/src/services/machines/environment-storage.test.ts
 +++ b/apps/server/src/services/machines/environment-storage.test.ts
 @@ -3,12 +3,7 @@ import { eq } from "drizzle-orm";
@@ -994,10 +938,10 @@ index fd341a6195479b114ee37baf7968ead3642e5b8b..f512c97b7b9f9912b0a445f2739761f3
    );
    expect(readMachineEnvironment(db)[0]?.encryptionVersion).toBe(2);
 diff --git a/apps/server/src/services/machines/environment-storage.ts b/apps/server/src/services/machines/environment-storage.ts
-index 7161b5ba65055d2ce771556a52de3bfc73aeb9c8..4aece64f03287db8a1d91ba10600bfa67779cad0 100644
+index c6e020bd06..49b551c49f 100644
 --- a/apps/server/src/services/machines/environment-storage.ts
 +++ b/apps/server/src/services/machines/environment-storage.ts
-@@ -22,6 +22,7 @@ const encryptedSchema = z.object({
+@@ -24,6 +24,7 @@ const encryptedSchema = z.object({
    encryptionVersion: z.union([z.literal(1), z.literal(2)]),
    projectId: z.string().nullable(),
    name: machineEnvironmentNameSchema,
@@ -1005,7 +949,7 @@ index 7161b5ba65055d2ce771556a52de3bfc73aeb9c8..4aece64f03287db8a1d91ba10600bfa6
    ciphertext: z.string(),
    note: z.string().nullable(),
  });
-@@ -80,6 +81,7 @@ function encrypt(
+@@ -76,6 +77,7 @@ function encrypt(
      encryptionVersion: row.encryptionVersion,
      projectId,
      name: input.name,
@@ -1013,7 +957,7 @@ index 7161b5ba65055d2ce771556a52de3bfc73aeb9c8..4aece64f03287db8a1d91ba10600bfa6
      ciphertext: Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString(
        "base64",
      ),
-@@ -170,7 +172,7 @@ export function replaceMachineEnvironment(
+@@ -148,7 +150,7 @@ export function replaceMachineEnvironment(
            "invalid_request",
            `No saved value for ${variable.name}; reload settings and retry`,
          );
@@ -1021,9 +965,9 @@ index 7161b5ba65055d2ce771556a52de3bfc73aeb9c8..4aece64f03287db8a1d91ba10600bfa6
 +      return { ...existing, note: variable.note, secret: variable.secret };
      });
      db.transaction((tx) => {
-       tx.delete(environmentVariables).where(scope(projectId)).run();
+       deleteEnvironmentVariablesInScope(tx, projectId);
 diff --git a/apps/server/src/services/machines/git-credentials.test.ts b/apps/server/src/services/machines/git-credentials.test.ts
-index eafd1a301575454b51aafc190f287967743eff49..5d31e9d87d183a7b875e7c51bcc22b08b54e7109 100644
+index f978e0902f..bb6f7fc0f2 100644
 --- a/apps/server/src/services/machines/git-credentials.test.ts
 +++ b/apps/server/src/services/machines/git-credentials.test.ts
 @@ -63,6 +63,7 @@ describe("machine Git environment", () => {
@@ -1044,7 +988,7 @@ index eafd1a301575454b51aafc190f287967743eff49..5d31e9d87d183a7b875e7c51bcc22b08
        expect(env.GIT_AUTHOR_NAME).toBe(login);
        expect(env.GIT_COMMITTER_NAME).toBe(login);
        expect(env.GIT_AUTHOR_EMAIL).toBe(
-@@ -225,6 +229,7 @@ describe("server Git credential refresh", () => {
+@@ -260,6 +264,7 @@ describe("server Git credential refresh", () => {
      results[0]!.push({
        name: "EXTRA",
        value: "mutated",
@@ -1053,7 +997,7 @@ index eafd1a301575454b51aafc190f287967743eff49..5d31e9d87d183a7b875e7c51bcc22b08
        reason: "mutation",
      });
 diff --git a/apps/server/src/services/machines/git-credentials.ts b/apps/server/src/services/machines/git-credentials.ts
-index a8fa461ef56fa70b00294557b4c85793c78feb00..582aab4443512cdeacf1b37e8a744205b04eadf5 100644
+index 88d3693be5..07773127dd 100644
 --- a/apps/server/src/services/machines/git-credentials.ts
 +++ b/apps/server/src/services/machines/git-credentials.ts
 @@ -40,6 +40,7 @@ export function githubGitConfiguration(): HostDaemonContributedEnvEntry[] {
@@ -1089,7 +1033,7 @@ index a8fa461ef56fa70b00294557b4c85793c78feb00..582aab4443512cdeacf1b37e8a744205
          reason: "GitHub credentials from the server gh login",
        })),
 diff --git a/apps/server/src/services/plugins/plugin-agent-contributions.ts b/apps/server/src/services/plugins/plugin-agent-contributions.ts
-index 38def2a4b76e6fb82aaca9fda53f09af78efa123..944f62c93cd8e190739ea6462e56aebf27d64c10 100644
+index 38def2a4b7..944f62c93c 100644
 --- a/apps/server/src/services/plugins/plugin-agent-contributions.ts
 +++ b/apps/server/src/services/plugins/plugin-agent-contributions.ts
 @@ -78,6 +78,7 @@ export async function resolvePluginProviderEnv(args: {
@@ -1101,16 +1045,16 @@ index 38def2a4b76e6fb82aaca9fda53f09af78efa123..944f62c93cd8e190739ea6462e56aebf
      reason: entry.reason,
    }));
 diff --git a/apps/server/src/services/plugins/plugin-api.ts b/apps/server/src/services/plugins/plugin-api.ts
-index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0fe2821a97 100644
+index a671fd26e0..6a787e4e62 100644
 --- a/apps/server/src/services/plugins/plugin-api.ts
 +++ b/apps/server/src/services/plugins/plugin-api.ts
-@@ -17,20 +17,28 @@ import type { MachineEnrollments } from "../machines/enrollments.js";
- import { listServerAccessProviders } from "./plugin-server-access-registry.js";
+@@ -18,20 +18,28 @@ import { listServerAccessProviders } from "./plugin-server-access-registry.js";
  import { detachActivePluginToolCallForUserInput } from "./plugin-tool-calls.js";
  import { fillPluginPresentation } from "./plugin-presentation.js";
+ import { pluginDirectory } from "./plugin-directory.js";
 +import { randomUUID } from "node:crypto";
  import { mkdirSync } from "node:fs";
- import { join } from "node:path";
+ import { dirname } from "node:path";
  import Database from "better-sqlite3";
  import { CronExpressionParser } from "cron-parser";
  import {
@@ -1133,7 +1077,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
  import type {
    BbPluginApi,
    PluginAgentConfiguration,
-@@ -62,6 +70,12 @@ import type {
+@@ -63,6 +71,12 @@ import type {
    PluginMentionTrigger,
    PluginMachines,
    PluginAiServices,
@@ -1146,7 +1090,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
    PluginProviderDeclaration,
    ExperimentalPluginProviderEnvContext,
    ExperimentalPluginProviderEnvEntry,
-@@ -73,6 +87,7 @@ import type {
+@@ -74,6 +88,7 @@ import type {
    PluginRealtime,
    PluginRpc,
    PluginServerApi,
@@ -1154,19 +1098,15 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
    PluginSettingDescriptors,
    PluginSettingValue,
    PluginSettings,
-@@ -134,10 +149,7 @@ import type {
- } from "@bb/sdk";
- import { requestEnvironmentProviderRecheck } from "./plugin-environment-provider-registry.js";
- import { requestServerAccessRecheck } from "./plugin-server-access-registry.js";
--import {
--  createPluginRpcCallerSdk,
--  type PluginRpcCallerCredential,
--} from "./plugin-rpc-caller.js";
-+import type { PluginRpcCallerCredential } from "./plugin-rpc-caller.js";
- import type { ServerLogger } from "../../types.js";
+@@ -140,6 +155,7 @@ import {
+   createPluginRpcCallerSdk,
+   type PluginRpcCallerCredential,
+ } from "./plugin-rpc-caller.js";
++import type { ServerLogger } from "../../types.js";
  import type { PluginInteractionResult } from "../interactions/pending-interactions.js";
- import { appendPluginLogLine } from "./plugin-log.js";
-@@ -309,7 +321,9 @@ export interface PluginApiHandle {
+ import type { PluginEventLog } from "./plugin-log.js";
+ import {
+@@ -310,7 +326,9 @@ export interface PluginApiHandle {
    agentConfigurationProvider: PluginAgentConfigurationProvider | null;
    instructionProvider: PluginInstructionProvider | null;
    mentionProviders: PluginMentionProviderRecord[];
@@ -1176,7 +1116,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
    closeWebSockets(): void;
    invalidate(): void;
  }
-@@ -361,10 +375,37 @@ function withPluginThreadAttribution<
+@@ -362,10 +380,37 @@ function withPluginThreadAttribution<
    return { ...args, ...attribution };
  }
  
@@ -1214,7 +1154,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
  ): PluginBbSdk {
    return {
      ...sdk,
-@@ -417,6 +458,12 @@ function wrapSdkForPlugin(
+@@ -423,6 +468,12 @@ function wrapSdkForPlugin(
        send(args) {
          return sdk.threads.send({ ...args, originPluginId: pluginId });
        },
@@ -1227,7 +1167,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
      },
    };
  }
-@@ -577,6 +624,11 @@ export function createPluginApi(options: {
+@@ -583,6 +634,11 @@ export function createPluginApi(options: {
    };
    isProviderIdTaken: (providerId: string) => boolean;
    assertProviderRegistrable: (providerId: string) => void;
@@ -1239,7 +1179,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
  }): PluginApiHandle {
    const {
      pluginId,
-@@ -607,13 +659,19 @@ export function createPluginApi(options: {
+@@ -613,13 +669,19 @@ export function createPluginApi(options: {
      registerAiService,
      isProviderIdTaken,
      assertProviderRegistrable,
@@ -1251,7 +1191,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
 +  let facetsCommitted = false;
    let wrappedSdk: PluginBbSdk | undefined;
    let pendingNeedsConfiguration: string | null = null;
-   const pendingAgentToolProblems: string[] = [];
+   const pendingRegistrationProblems: string[] = [];
    const pendingSharedPorts = new Map<string, readonly number[]>();
 +  const stagedThreadFacets: StagedThreadFacet[] = [];
 +  const threadFacetGrants = new WeakMap<object, ThreadFacetGrantRecord>();
@@ -1259,7 +1199,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
    const disposeHooks: Array<() => void | Promise<void>> = [];
    const installHandlers: Array<() => void | Promise<void>> = [];
    const settingsRecord: PluginApiHandle["settings"] = {
-@@ -677,6 +735,186 @@ export function createPluginApi(options: {
+@@ -684,6 +746,187 @@ export function createPluginApi(options: {
      if (invalidated) throw stale();
    }
  
@@ -1443,10 +1383,11 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
 +    }
 +  }
 +
-   const prefix = `[plugin:${pluginId}]`;
++  const prefix = `[plugin:${pluginId}]`;
    function emitLog(
      level: "debug" | "info" | "warn" | "error",
-@@ -1066,6 +1304,13 @@ export function createPluginApi(options: {
+     message: string,
+@@ -1077,6 +1320,13 @@ export function createPluginApi(options: {
      },
    };
  
@@ -1460,7 +1401,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
    const server: PluginServerApi = {
      get experimental_appUrl(): string | null {
        assertLive();
-@@ -1412,22 +1657,26 @@ export function createPluginApi(options: {
+@@ -1427,22 +1677,26 @@ export function createPluginApi(options: {
      server,
      hosts,
      experimental_aiServices,
@@ -1492,7 +1433,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
        );
        return wrappedSdk;
      },
-@@ -1476,6 +1725,10 @@ export function createPluginApi(options: {
+@@ -1491,6 +1745,10 @@ export function createPluginApi(options: {
        return instructionProvider;
      },
      mentionProviders,
@@ -1503,7 +1444,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
      activate() {
        if (activated) return;
        assertLive();
-@@ -1484,6 +1737,25 @@ export function createPluginApi(options: {
+@@ -1499,6 +1757,25 @@ export function createPluginApi(options: {
        );
        providerRegistrations.flush();
        aiServiceRegistrations.flush();
@@ -1529,7 +1470,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
        activated = true;
        const cliWarning = cliRecord.registration
          ? pluginCliCollisionWarning(pluginId, cliRecord.registration.name)
-@@ -1499,6 +1771,9 @@ export function createPluginApi(options: {
+@@ -1514,6 +1791,9 @@ export function createPluginApi(options: {
          pendingNeedsConfiguration = null;
        }
      },
@@ -1539,7 +1480,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
      closeWebSockets() {
        for (const route of websocketRoutes) {
          route.active = false;
-@@ -1515,6 +1790,7 @@ export function createPluginApi(options: {
+@@ -1530,6 +1810,7 @@ export function createPluginApi(options: {
        }
      },
      invalidate() {
@@ -1548,7 +1489,7 @@ index 73b64d50502f83e608c9f8c0dee03442df5bdcd2..07c91249395a611cf8b56d897f2b8d0f
        rpcCaller.revoke();
      },
 diff --git a/apps/server/src/services/plugins/plugin-mentions.ts b/apps/server/src/services/plugins/plugin-mentions.ts
-index 1d6340f3af3a68f135cbbf575640c5d916fe9521..d587e68fe223edfc33e1f6ec682e7366f46b085b 100644
+index 1d6340f3af..d587e68fe2 100644
 --- a/apps/server/src/services/plugins/plugin-mentions.ts
 +++ b/apps/server/src/services/plugins/plugin-mentions.ts
 @@ -1,4 +1,4 @@
@@ -1670,7 +1611,7 @@ index 1d6340f3af3a68f135cbbf575640c5d916fe9521..d587e68fe223edfc33e1f6ec682e7366
  }
 diff --git a/apps/server/src/services/plugins/plugin-p6r-dispatch.ts b/apps/server/src/services/plugins/plugin-p6r-dispatch.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..64e65ddd63af044b0e2a6a9ce8328768bb0655b0
+index 0000000000..64e65ddd63
 --- /dev/null
 +++ b/apps/server/src/services/plugins/plugin-p6r-dispatch.ts
 @@ -0,0 +1,191 @@
@@ -1867,7 +1808,7 @@ index 0000000000000000000000000000000000000000..64e65ddd63af044b0e2a6a9ce8328768
 +}
 diff --git a/apps/server/src/services/plugins/plugin-p6r-http.ts b/apps/server/src/services/plugins/plugin-p6r-http.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e5ce50c2065e32d952f534333d08197b1fcef655
+index 0000000000..e5ce50c206
 --- /dev/null
 +++ b/apps/server/src/services/plugins/plugin-p6r-http.ts
 @@ -0,0 +1,53 @@
@@ -1925,7 +1866,7 @@ index 0000000000000000000000000000000000000000..e5ce50c2065e32d952f534333d08197b
 +  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 +}
 diff --git a/apps/server/src/services/plugins/plugin-runtime.ts b/apps/server/src/services/plugins/plugin-runtime.ts
-index 8ea5d8cab62854046bfe464210dc06504fbfbc5d..350e857101545054981df5615106e5e4b45ec5bd 100644
+index 53ac492b7d..6951d86fb3 100644
 --- a/apps/server/src/services/plugins/plugin-runtime.ts
 +++ b/apps/server/src/services/plugins/plugin-runtime.ts
 @@ -40,7 +40,13 @@ import {
@@ -1954,10 +1895,10 @@ index 8ea5d8cab62854046bfe464210dc06504fbfbc5d..350e857101545054981df5615106e5e4
 +} from "./plugin-rpc-caller.js";
 +import type { P6rPreparedProvider } from "../p6r/provider-contract.js";
 +import type { P6rIdentityExtension } from "../p6r/identity-protocol.js";
+ import { ApiError } from "../../errors.js";
  
  const serverRuntimeDir = dirname(fileURLToPath(import.meta.url));
- const pluginSdkRuntimePath = join(serverRuntimeDir, "plugin-sdk-runtime.js");
-@@ -119,7 +130,6 @@ const PLUGIN_SDK_SPECIFIER = "@get-bb/plugin-sdk";
+@@ -120,7 +131,6 @@ const PLUGIN_SDK_SPECIFIER = "@get-bb/plugin-sdk";
  
  const LEGACY_PLUGIN_SDK_SPECIFIER = "@bb/plugin-sdk";
  const ZOD_SPECIFIER = "zod";
@@ -1965,9 +1906,9 @@ index 8ea5d8cab62854046bfe464210dc06504fbfbc5d..350e857101545054981df5615106e5e4
  async function hashFile(
    path: string,
  ): Promise<{ digest: string; byteLength: number }> {
-@@ -465,7 +475,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
+@@ -492,7 +502,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
    const needsConfiguration = new Map<string, string>();
-   const agentToolProblems = new Map<string, string>();
+   const registrationProblems = new Map<string, string>();
    const handlerStats = new Map<string, PluginHandlerStats>();
 -  let boundSdk: BbSdk | undefined;
 +  let boundSdkBaseUrl: string | undefined;
@@ -1975,7 +1916,7 @@ index 8ea5d8cab62854046bfe464210dc06504fbfbc5d..350e857101545054981df5615106e5e4
    let boundLoopbackBaseUrl: string | undefined;
    const rpcCallers = createPluginRpcCallerRegistry();
    let loadHold: PluginLoadHold | null = null;
-@@ -1815,6 +1826,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
+@@ -2040,6 +2051,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
        current: {},
      };
      const stopping = new AbortController();
@@ -1989,7 +1930,7 @@ index 8ea5d8cab62854046bfe464210dc06504fbfbc5d..350e857101545054981df5615106e5e4
      const handle = createPluginApi({
        recordPluginUse: () => capturePluginUse(deps, row.id),
        pluginId: row.id,
-@@ -1822,7 +1840,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
+@@ -2047,7 +2065,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
        db: deps.db,
        dataDir: deps.dataDir,
        walCheckpointer: deps.walCheckpointer ?? null,
@@ -1998,7 +1939,7 @@ index 8ea5d8cab62854046bfe464210dc06504fbfbc5d..350e857101545054981df5615106e5e4
        getMachineEnrollments: () => {
          if (!context.machineEnrollments)
            throw new Error(
-@@ -1832,7 +1850,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
+@@ -2057,7 +2075,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
        },
        getAppUrl: deps.getAppUrl ?? (() => null),
        getLoopbackBaseUrl: () => boundLoopbackBaseUrl,
@@ -2007,7 +1948,7 @@ index 8ea5d8cab62854046bfe464210dc06504fbfbc5d..350e857101545054981df5615106e5e4
        invalidateRpc: (tags) => deps.hub.notifyPluginChanged(row.id, tags),
        whileRpcWatched: (method, handler) => {
          const active = new Map<string, AbortController>();
-@@ -1984,6 +2002,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
+@@ -2210,6 +2228,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
          }
          throw new Error(providerWithoutBridgeMessage(providerId));
        },
@@ -2015,8 +1956,8 @@ index 8ea5d8cab62854046bfe464210dc06504fbfbc5d..350e857101545054981df5615106e5e4
        isProviderIdTaken: (providerId) => {
          if (!deps.providerRegistry) {
            throw new Error("the provider registry is unavailable in this host");
-@@ -2098,6 +2117,32 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
-       logger.warn(`plugin ${row.id} failed to load: ${hostArtifactProblem}`);
+@@ -2338,6 +2357,32 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
+       pluginLog.warn(row.id, `failed to load: ${hostArtifactProblem}`);
        return hostArtifactProblem;
      }
 +    const preparedP6rProvider =
@@ -2048,9 +1989,9 @@ index 8ea5d8cab62854046bfe464210dc06504fbfbc5d..350e857101545054981df5615106e5e4
      plugin.services = handle.backgroundServices.map((record) => ({
        record,
        state: "stopped" as const,
-@@ -2134,6 +2179,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
+@@ -2374,6 +2419,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
      needsConfiguration.delete(row.id);
-     agentToolProblems.delete(row.id);
+     registrationProblems.delete(row.id);
      handle.activate();
 +    handle.activateP6rIdentity();
 +    if (publishedP6rProvider !== null) {
@@ -2062,7 +2003,7 @@ index 8ea5d8cab62854046bfe464210dc06504fbfbc5d..350e857101545054981df5615106e5e4
      const now = Date.now();
      prunePluginSchedules(
        deps.db,
-@@ -2169,6 +2221,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
+@@ -2409,6 +2461,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
    async function disposePluginInstance(plugin: LoadedPlugin): Promise<void> {
      const id = plugin.pluginId;
      try {
@@ -2070,7 +2011,7 @@ index 8ea5d8cab62854046bfe464210dc06504fbfbc5d..350e857101545054981df5615106e5e4
        plugin.handle.closeWebSockets();
        plugin.stopping.abort();
        if (plugin.hostArtifact !== null && deps.disposePluginHost) {
-@@ -2277,10 +2330,44 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
+@@ -2510,10 +2563,44 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
    }
  
    function bindSdk(args: { baseUrl: string }): void {
@@ -2115,9 +2056,9 @@ index 8ea5d8cab62854046bfe464210dc06504fbfbc5d..350e857101545054981df5615106e5e4
 +
    return {
      REGISTRATION_MUTATION_KEY,
-     agentToolProblems,
+     pluginLog,
 diff --git a/apps/server/src/services/plugins/plugin-service-internal.ts b/apps/server/src/services/plugins/plugin-service-internal.ts
-index 39df7829e9bc21297796a876f2738b1391f653c8..453415cf2a5440c44c86938856759c8b38c6e949 100644
+index 58bf421df5..3037d2016b 100644
 --- a/apps/server/src/services/plugins/plugin-service-internal.ts
 +++ b/apps/server/src/services/plugins/plugin-service-internal.ts
 @@ -1,5 +1,6 @@
@@ -2153,7 +2094,7 @@ index 39df7829e9bc21297796a876f2738b1391f653c8..453415cf2a5440c44c86938856759c8b
    pluginHostArtifacts?: PluginHostArtifactRegistry;
    aiServices: AiServiceRegistry;
    onSettingsChanged?: (pluginId: string) => void;
-@@ -173,6 +186,11 @@ export interface PluginAgentToolContribution {
+@@ -174,6 +187,11 @@ export interface PluginAgentToolContribution {
    instructions: string | null;
  }
  
@@ -2165,7 +2106,7 @@ index 39df7829e9bc21297796a876f2738b1391f653c8..453415cf2a5440c44c86938856759c8b
  export interface PluginInstructionContribution {
    pluginId: string;
    provider: (ctx: { threadId: string; projectId: string }) => string | null;
-@@ -222,6 +240,7 @@ export type PluginMentionResolveResult =
+@@ -223,6 +241,7 @@ export type PluginMentionResolveResult =
          | { type: "image"; url: string; context?: string }
          | { type: "localImage"; path: string; context?: string }
        >;
@@ -2174,7 +2115,7 @@ index 39df7829e9bc21297796a876f2738b1391f653c8..453415cf2a5440c44c86938856759c8b
    | { ok: false; error: string };
  
 diff --git a/apps/server/src/services/plugins/plugin-service.ts b/apps/server/src/services/plugins/plugin-service.ts
-index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec936c6086 100644
+index e61d721286..63c7bab388 100644
 --- a/apps/server/src/services/plugins/plugin-service.ts
 +++ b/apps/server/src/services/plugins/plugin-service.ts
 @@ -9,6 +9,7 @@ import type {
@@ -2185,7 +2126,7 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
  import { readFile, rm } from "node:fs/promises";
  import { join } from "node:path";
  import { homedir } from "node:os";
-@@ -189,12 +190,19 @@ import {
+@@ -194,12 +195,19 @@ import {
    pluginVersionLabelForRow,
    type PluginApplyUpdateOptions,
  } from "./plugin-updates.js";
@@ -2205,7 +2146,7 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
    PluginMentionProviderContribution,
    PluginMentionResolveResult,
    PluginMentionSearchGroup,
-@@ -450,9 +458,20 @@ export interface PluginService {
+@@ -464,9 +472,20 @@ export interface PluginService {
      input: unknown,
      caller: ExperimentalPluginRpcCaller,
      signal: AbortSignal | null,
@@ -2226,7 +2167,7 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
    httpToken(
      id: string,
      options?: { rotate?: boolean },
-@@ -537,6 +556,19 @@ function throwRpcBoundaryError(error: PluginRpcError): never {
+@@ -552,6 +571,19 @@ function throwRpcBoundaryError(error: PluginRpcError): never {
    throw new PluginRpcBoundaryError(error);
  }
  
@@ -2246,7 +2187,7 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
  function normalizeAgentToolResult(
    name: string,
    result: unknown,
-@@ -630,6 +662,17 @@ function normalizeMentionSearchItems(
+@@ -645,6 +677,17 @@ function normalizeMentionSearchItems(
    });
  }
  
@@ -2264,7 +2205,7 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
  export function createPluginService(deps: PluginServiceDeps): PluginService {
    const logger = deps.logger;
    const installHandlerTimeoutMs = deps.installHandlerTimeoutMs ?? 30_000;
-@@ -2232,8 +2275,70 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
+@@ -2296,8 +2339,70 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
          owner,
          `http ${route.method} ${route.path}`,
          async () => {
@@ -2337,7 +2278,7 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
          },
        );
        if (outcome.ok) return outcome.value;
-@@ -2283,7 +2388,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
+@@ -2347,7 +2452,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
        );
      },
  
@@ -2346,7 +2287,7 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
        const outcome = await invokeWrapped(
          owner,
          `rpc ${method}`,
-@@ -2296,10 +2401,26 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
+@@ -2360,10 +2465,26 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
            );
            let result: unknown;
            try {
@@ -2374,7 +2315,7 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
            } catch (error) {
              const refusal = readPluginRpcRefusal(error);
              if (refusal === null) throw error;
-@@ -2336,6 +2457,66 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
+@@ -2400,6 +2521,66 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
        };
      },
  
@@ -2440,8 +2381,8 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
 +
      async httpToken(id, options) {
        if (!getInstalledPlugin(deps.db, id)) return undefined;
-       const dir = pluginSecretsDir(deps.dataDir, id);
-@@ -2523,15 +2704,32 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
+       const dir = pluginDirectory(deps.dataDir, id, "secrets");
+@@ -2591,15 +2772,32 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
            `provider environment for ${providerId}`,
            async () =>
              raceTimeout(
@@ -2479,7 +2420,7 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
            const earlierPluginId = ownerByName.get(entry.name);
            if (earlierPluginId !== undefined) {
              logger.error(
-@@ -2546,7 +2744,13 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
+@@ -2614,7 +2812,13 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
              continue;
            }
            ownerByName.set(entry.name, pluginId);
@@ -2494,7 +2435,7 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
          }
        }
        return { entries };
-@@ -2760,8 +2964,23 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
+@@ -2846,8 +3050,23 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
            const record = result as {
              context?: unknown;
              experimental_images?: unknown;
@@ -2518,7 +2459,7 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
            if (typeof context !== "string" || context.trim().length === 0) {
              throw new Error(
                `mention provider "${providerId}" resolve() must return { context: string }`,
-@@ -2809,10 +3028,45 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
+@@ -2895,10 +3114,45 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
                      : { context: candidate.context as string }),
                  };
            });
@@ -2567,7 +2508,7 @@ index d700315bc127adaafb90f4a605588883a5407517..764e4764834497df8c9255dacbb71bec
      },
  
 diff --git a/apps/server/src/services/providers/provider-model-catalog-store.ts b/apps/server/src/services/providers/provider-model-catalog-store.ts
-index 31d599737e80d43d00140c8cf7ff8d97be3a8bff..ef91ecd7d718285494ed875e3be7589edb5d3600 100644
+index a66e9b5f81..21d21c5296 100644
 --- a/apps/server/src/services/providers/provider-model-catalog-store.ts
 +++ b/apps/server/src/services/providers/provider-model-catalog-store.ts
 @@ -1,3 +1,4 @@
@@ -2635,7 +2576,7 @@ index 31d599737e80d43d00140c8cf7ff8d97be3a8bff..ef91ecd7d718285494ed875e3be7589e
        ]),
      )
      .digest("hex");
-@@ -327,6 +343,16 @@ function evaluate(
+@@ -328,6 +344,16 @@ function evaluate(
    const active = failure !== null && now - failure.failedAt < FAILURE_TTL_MS;
    if (servable !== null) {
      const stale = !refreshed && !active && now - servable.fetchedAt >= FRESH_MS;
@@ -2652,7 +2593,7 @@ index 31d599737e80d43d00140c8cf7ff8d97be3a8bff..ef91ecd7d718285494ed875e3be7589e
      if (
        stale &&
        access.kind === "validation" &&
-@@ -499,9 +525,9 @@ export function createProviderModelCatalogStore(options: {
+@@ -500,9 +526,9 @@ export function createProviderModelCatalogStore(options: {
    function settle(
      deps: WorkSessionDeps,
      entry: CatalogEntry,
@@ -2664,7 +2605,7 @@ index 31d599737e80d43d00140c8cf7ff8d97be3a8bff..ef91ecd7d718285494ed875e3be7589e
      const { hostId, providerId, scopeKey } = entry.key;
      const now = options.now();
      const log = (
-@@ -521,7 +547,7 @@ export function createProviderModelCatalogStore(options: {
+@@ -522,7 +548,7 @@ export function createProviderModelCatalogStore(options: {
      };
      if (entry.refresh !== refresh) {
        log("info", { outcome: "superseded", changed: false });
@@ -2673,7 +2614,7 @@ index 31d599737e80d43d00140c8cf7ff8d97be3a8bff..ef91ecd7d718285494ed875e3be7589e
      }
      entry.refresh = null;
      const before = pickerView(entry, refresh.fingerprint);
-@@ -558,7 +584,7 @@ export function createProviderModelCatalogStore(options: {
+@@ -559,7 +585,7 @@ export function createProviderModelCatalogStore(options: {
            changed: false,
            ...errorFields,
          });
@@ -2682,7 +2623,7 @@ index 31d599737e80d43d00140c8cf7ff8d97be3a8bff..ef91ecd7d718285494ed875e3be7589e
        }
        const code =
          error instanceof ApiError &&
-@@ -580,33 +606,50 @@ export function createProviderModelCatalogStore(options: {
+@@ -581,33 +607,50 @@ export function createProviderModelCatalogStore(options: {
        schedulePush(deps, hostId);
      }
      log(level, { ...fields, changed });
@@ -2747,7 +2688,7 @@ index 31d599737e80d43d00140c8cf7ff8d97be3a8bff..ef91ecd7d718285494ed875e3be7589e
        (result) =>
          settle(deps, entry, refresh, {
            ok: true,
-@@ -622,7 +665,7 @@ export function createProviderModelCatalogStore(options: {
+@@ -623,7 +666,7 @@ export function createProviderModelCatalogStore(options: {
      deps: WorkSessionDeps,
      entry: CatalogEntry,
      launch: CatalogLaunch,
@@ -2758,7 +2699,7 @@ index 31d599737e80d43d00140c8cf7ff8d97be3a8bff..ef91ecd7d718285494ed875e3be7589e
        : startRefresh(deps, entry, launch);
 diff --git a/apps/server/src/services/providers/required-external-model-catalog.ts b/apps/server/src/services/providers/required-external-model-catalog.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..04660a04ae01da8de9b5815bfa97744009add65c
+index 0000000000..04660a04ae
 --- /dev/null
 +++ b/apps/server/src/services/providers/required-external-model-catalog.ts
 @@ -0,0 +1,71 @@
@@ -2835,7 +2776,7 @@ index 0000000000000000000000000000000000000000..04660a04ae01da8de9b5815bfa977440
 +}
 diff --git a/apps/server/src/services/skills/builtin-skills/bb-plugin-authoring/references/identity-and-native-projections.md b/apps/server/src/services/skills/builtin-skills/bb-plugin-authoring/references/identity-and-native-projections.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..73aeabc7d61ece16d96543d7c7511891c2efde0a
+index 0000000000..73aeabc7d6
 --- /dev/null
 +++ b/apps/server/src/services/skills/builtin-skills/bb-plugin-authoring/references/identity-and-native-projections.md
 @@ -0,0 +1,64 @@
@@ -2904,7 +2845,7 @@ index 0000000000000000000000000000000000000000..73aeabc7d61ece16d96543d7c7511891
 +- `P6rParticipantProfile`
 +- `P6rPluginRequestContext`
 diff --git a/apps/server/src/services/system/execution-options.ts b/apps/server/src/services/system/execution-options.ts
-index f8fccd7bf07994e5f971aad87db0a5a56357db29..557195f6dca53ede23d596c894579225e2d59d20 100644
+index f8fccd7bf0..557195f6dc 100644
 --- a/apps/server/src/services/system/execution-options.ts
 +++ b/apps/server/src/services/system/execution-options.ts
 @@ -56,6 +56,7 @@ interface BuildModelLoadErrorArgs {
@@ -2929,10 +2870,10 @@ index f8fccd7bf07994e5f971aad87db0a5a56357db29..557195f6dca53ede23d596c894579225
    const { models, selectedOnlyModels } = appendCustomModels(
      deps.providerRegistry,
 diff --git a/apps/server/src/services/system/periodic-sweeps.ts b/apps/server/src/services/system/periodic-sweeps.ts
-index 033cabfe2dc711dc069bd2f1d4a12a2e3d8d0a08..fe5c4aad9f9825cca56442ce695bb7f96971861a 100644
+index dbb5e25f64..5e3aeb76f0 100644
 --- a/apps/server/src/services/system/periodic-sweeps.ts
 +++ b/apps/server/src/services/system/periodic-sweeps.ts
-@@ -889,15 +889,14 @@ async function runStartupRecoveryStep(
+@@ -859,15 +859,14 @@ async function runStartupRecoveryStep(
    }
  }
  
@@ -2954,7 +2895,7 @@ index 033cabfe2dc711dc069bd2f1d4a12a2e3d8d0a08..fe5c4aad9f9825cca56442ce695bb7f9
    await runStartupRecoveryStep(deps, "thread-lifecycles", async () => {
      const recovered = await recoverThreadLifecyclesAfterRestart(deps);
      if (recovered > 0) {
-@@ -907,6 +906,21 @@ export async function runStartupRecoverySweep(
+@@ -877,6 +876,21 @@ export async function runStartupRecoverySweep(
        );
      }
    });
@@ -2977,7 +2918,7 @@ index 033cabfe2dc711dc069bd2f1d4a12a2e3d8d0a08..fe5c4aad9f9825cca56442ce695bb7f9
      const discarded = discardInterruptedForkHistoryCopies(deps);
      if (discarded > 0) {
 diff --git a/apps/server/src/services/threads/queued-message-dispatch.ts b/apps/server/src/services/threads/queued-message-dispatch.ts
-index 28afba6c3c852f93e1150ec46a2d98604471f3ce..2261ec2481d431c5704c58b62fbb123d42a909a8 100644
+index 78ef86201f..d21d72120d 100644
 --- a/apps/server/src/services/threads/queued-message-dispatch.ts
 +++ b/apps/server/src/services/threads/queued-message-dispatch.ts
 @@ -3,6 +3,7 @@ import { isMachineWaitingForExecution } from "../machines/lifecycle.js";
@@ -2988,7 +2929,7 @@ index 28afba6c3c852f93e1150ec46a2d98604471f3ce..2261ec2481d431c5704c58b62fbb123d
    getQueuedThreadMessage,
    getThread,
    listDueScheduledQueuedThreadMessages,
-@@ -643,6 +644,34 @@ export function failedQueueRetrySweep(
+@@ -601,6 +602,34 @@ export function failedQueueRetrySweep(
    });
  }
  
@@ -3023,7 +2964,7 @@ index 28afba6c3c852f93e1150ec46a2d98604471f3ce..2261ec2481d431c5704c58b62fbb123d
  type IdleQueueRecoveryItem =
    | { kind: "idle-thread"; threadId: string }
    | { kind: "busy-thread-notice"; row: QueuedMessageDispatchRef };
-@@ -668,7 +697,7 @@ export function idleThreadQueueSweep(deps: QueueDispatchDeps): ItemSweep {
+@@ -626,7 +655,7 @@ export function idleThreadQueueSweep(deps: QueueDispatchDeps): ItemSweep {
          : `notice:${item.row.id}`,
      process: (item) =>
        item.kind === "idle-thread"
@@ -3033,7 +2974,7 @@ index 28afba6c3c852f93e1150ec46a2d98604471f3ce..2261ec2481d431c5704c58b62fbb123d
              now: Date.now(),
              respectRequeuePacing: true,
 diff --git a/apps/server/src/start-server.ts b/apps/server/src/start-server.ts
-index e9c4f5cc91e351245e571466813af5e691f3d3be..99a7500bc5da9d19f369d4ca4c5722ccf0b56169 100644
+index ffe741ca40..08f9135fa9 100644
 --- a/apps/server/src/start-server.ts
 +++ b/apps/server/src/start-server.ts
 @@ -9,6 +9,7 @@ import {
@@ -3044,7 +2985,7 @@ index e9c4f5cc91e351245e571466813af5e691f3d3be..99a7500bc5da9d19f369d4ca4c5722cc
  import { existsSync } from "node:fs";
  import { homedir } from "node:os";
  import { dirname, join, resolve } from "node:path";
-@@ -51,6 +52,7 @@ import { startGatedWalCheckpointer } from "./services/system/wal-checkpoint-expe
+@@ -51,6 +52,7 @@ import { createGatedQueryPlanObserver } from "./services/system/query-plan-audit
  import { startEventLoopStallMonitor } from "./services/system/event-loop-stall-monitor.js";
  import {
    runPeriodicSweeps,
@@ -3052,7 +2993,7 @@ index e9c4f5cc91e351245e571466813af5e691f3d3be..99a7500bc5da9d19f369d4ca4c5722cc
    runStartupRecoverySweep,
  } from "./services/system/periodic-sweeps.js";
  import { installProviderModelCatalogPrewarm } from "./services/providers/provider-model-catalog-prewarm.js";
-@@ -103,6 +105,95 @@ export function startHttpListener(args: StartHttpListenerArgs) {
+@@ -114,6 +116,95 @@ export function startHttpListener(args: StartHttpListenerArgs) {
    });
  }
  
@@ -3148,7 +3089,7 @@ index e9c4f5cc91e351245e571466813af5e691f3d3be..99a7500bc5da9d19f369d4ca4c5722cc
  export interface StartServerPluginsArgs {
    dataDir: string;
    logger: Pick<ServerLogger, "error" | "warn">;
-@@ -203,6 +294,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
+@@ -214,6 +305,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
      inheritedSkillsRootPaths: serverConfig.BB_INHERITED_SKILLS_ROOTS,
      isDevelopment: !isProduction,
      performanceDiagnosticsAvailable: serverConfig.BB_PERF_DIAGNOSTICS,
@@ -3156,7 +3097,7 @@ index e9c4f5cc91e351245e571466813af5e691f3d3be..99a7500bc5da9d19f369d4ca4c5722cc
      serverPort: serverConfig.BB_SERVER_PORT,
      sharedSkillRoots: { user: [], project: [] },
    };
-@@ -490,10 +582,9 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
+@@ -502,10 +594,9 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
        ? installHostDerivedStateBaseline(sweepDeps)
        : null;
    if (pendingServerMove === null) {
@@ -3170,7 +3111,7 @@ index e9c4f5cc91e351245e571466813af5e691f3d3be..99a7500bc5da9d19f369d4ca4c5722cc
    }
  
    if (!isLoopbackHostname(serverConfig.BB_SERVER_BIND_HOST)) {
-@@ -503,11 +594,13 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
+@@ -515,9 +606,10 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
      );
    }
  
@@ -3180,12 +3121,17 @@ index e9c4f5cc91e351245e571466813af5e691f3d3be..99a7500bc5da9d19f369d4ca4c5722cc
      serverConfig,
 +    tailnetPortText: process.env.BB_TAILNET_INGRESS_PORT,
    });
-   injectWebSocket(server);
+   if (!(server instanceof HttpServer)) {
+     throw new Error("The bb server listener must be an HTTP/1.1 server");
+@@ -547,6 +639,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
+     ADVERTISED_ROUTES_REFRESH_INTERVAL_MS,
+   );
+   routeRefreshInterval.unref();
 +  if (tailnetServer !== null) injectWebSocket(tailnetServer);
  
    logger.info(
      {
-@@ -540,6 +633,20 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
+@@ -580,6 +673,20 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
        });
      }
      pluginCatalogService.startPeriodicRefresh();
@@ -3206,9 +3152,9 @@ index e9c4f5cc91e351245e571466813af5e691f3d3be..99a7500bc5da9d19f369d4ca4c5722cc
      sweepInterval = setInterval(() => {
        if (!isServerMoveFrozen(db)) {
          void runPeriodicSweeps(sweepDeps);
-@@ -578,17 +685,8 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
-           logger.warn({ err: error }, "Plugin shutdown failed");
+@@ -624,17 +731,8 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
          });
+         await pluginToolCalls.settleDeliveries();
        }
 -      const closeServer = new Promise<void>((resolve, reject) => {
 -        server.close((error) => {
@@ -3227,7 +3173,7 @@ index e9c4f5cc91e351245e571466813af5e691f3d3be..99a7500bc5da9d19f369d4ca4c5722cc
      return shutdownPromise;
 diff --git a/apps/server/src/testing/test-fault-barriers.ts b/apps/server/src/testing/test-fault-barriers.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d806145e2458411b36421d24d8f29961a561c699
+index 0000000000..d806145e24
 --- /dev/null
 +++ b/apps/server/src/testing/test-fault-barriers.ts
 @@ -0,0 +1,142 @@
@@ -3374,7 +3320,7 @@ index 0000000000000000000000000000000000000000..d806145e2458411b36421d24d8f29961
 +  }
 +}
 diff --git a/apps/server/src/types.ts b/apps/server/src/types.ts
-index 6fa341a8e3681a5714260690d37397a49d435260..5ff6a4b00cf644ad51f2170c56163ba47c0276d1 100644
+index 59061c5157..4ec921a76d 100644
 --- a/apps/server/src/types.ts
 +++ b/apps/server/src/types.ts
 @@ -1,5 +1,6 @@
@@ -3393,7 +3339,7 @@ index 6fa341a8e3681a5714260690d37397a49d435260..5ff6a4b00cf644ad51f2170c56163ba4
    builtinSkillsRootPath: string;
    customModels: CustomProviderModel[];
 diff --git a/apps/server/src/ws/client-protocol.ts b/apps/server/src/ws/client-protocol.ts
-index 19ccb2265d195b37aa3628738d1e21911541f747..76393dd343135299b89425abfaafb6fb414797dc 100644
+index 19ccb2265d..76393dd343 100644
 --- a/apps/server/src/ws/client-protocol.ts
 +++ b/apps/server/src/ws/client-protocol.ts
 @@ -51,7 +51,7 @@ export function onClientSocketMessage(
@@ -3406,11 +3352,11 @@ index 19ccb2265d195b37aa3628738d1e21911541f747..76393dd343135299b89425abfaafb6fb
      case "visibility":
        hub.setClientVisible(socket, parsed.visible);
 diff --git a/apps/server/src/ws/compression.ts b/apps/server/src/ws/compression.ts
-index 2c70fd2c754df71d94831a8fa99caf7e176c7a17..6c2f7471858b4502f00ce5bfc841447156db4fd3 100644
+index 1c4c19a03a..746b0a077e 100644
 --- a/apps/server/src/ws/compression.ts
 +++ b/apps/server/src/ws/compression.ts
-@@ -4,6 +4,7 @@ import type { Context } from "hono";
- import type { PerMessageDeflateOptions } from "ws";
+@@ -6,6 +6,7 @@ import type { PerMessageDeflateOptions } from "ws";
+ import { getTrustedRemoteAddress } from "../request-context.js";
  
  export const WEB_SOCKET_COMPRESSION: PerMessageDeflateOptions = {
 +  serverNoContextTakeover: true,
@@ -3418,7 +3364,7 @@ index 2c70fd2c754df71d94831a8fa99caf7e176c7a17..6c2f7471858b4502f00ce5bfc8414471
    zlibDeflateOptions: { level: constants.Z_BEST_SPEED },
  };
 diff --git a/apps/server/src/ws/hub.ts b/apps/server/src/ws/hub.ts
-index 9a83054118ad0c491906bdf8608684d9ca620be4..5fc3cd663afd1fac001ee7f2731e9802112ed0eb 100644
+index 245fd47975..3b90aba067 100644
 --- a/apps/server/src/ws/hub.ts
 +++ b/apps/server/src/ws/hub.ts
 @@ -53,7 +53,7 @@ const LIST_RELEVANT_THREAD_EVENT_TYPES: ReadonlySet<ThreadEventType> =
@@ -3430,25 +3376,7 @@ index 9a83054118ad0c491906bdf8608684d9ca620be4..5fc3cd663afd1fac001ee7f2731e9802
    send(data: string, options?: { compress: boolean }): void;
  }
  
-@@ -564,7 +564,7 @@ export class NotificationHub implements DbNotifier {
-       (socket.raw?.bufferedAmount ?? 0) <= TERMINAL_SOCKET_HIGH_WATER_BYTES
-     ) {
-       try {
--        socket.send(payload);
-+        socket.send(payload, COMPRESSED_SEND);
-         return;
-       } catch {
-         this.dropTerminalSocket(socket, "terminal-send-failed");
-@@ -617,7 +617,7 @@ export class NotificationHub implements DbNotifier {
-         break;
-       }
-       try {
--        socket.send(payload);
-+        socket.send(payload, COMPRESSED_SEND);
-       } catch {
-         this.dropTerminalSocket(socket, "terminal-send-failed");
-         return;
-@@ -1181,8 +1181,7 @@ export class NotificationHub implements DbNotifier {
+@@ -1194,8 +1194,7 @@ export class NotificationHub implements DbNotifier {
    private broadcastToAllClients(payload: string): number {
      let delivered = 0;
      for (const socket of this.clientKeysBySocket.keys()) {
@@ -3458,7 +3386,7 @@ index 9a83054118ad0c491906bdf8608684d9ca620be4..5fc3cd663afd1fac001ee7f2731e9802
      }
      return delivered;
    }
-@@ -1413,7 +1412,7 @@ export class NotificationHub implements DbNotifier {
+@@ -1426,7 +1425,7 @@ export class NotificationHub implements DbNotifier {
        if (this.clientKeysBySocket.get(socket)?.has(detailKey)) {
          continue;
        }
@@ -3467,7 +3395,7 @@ index 9a83054118ad0c491906bdf8608684d9ca620be4..5fc3cd663afd1fac001ee7f2731e9802
      }
    }
  
-@@ -1446,10 +1445,29 @@ export class NotificationHub implements DbNotifier {
+@@ -1459,10 +1458,29 @@ export class NotificationHub implements DbNotifier {
      payload: string,
    ): void {
      for (const socket of sockets) {
@@ -3499,7 +3427,7 @@ index 9a83054118ad0c491906bdf8608684d9ca620be4..5fc3cd663afd1fac001ee7f2731e9802
        listener(message);
 diff --git a/apps/server/test/app/realtime-compression-threshold-native.test.ts b/apps/server/test/app/realtime-compression-threshold-native.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8c29516533622347344c5fd691b1aecab75f8d5d
+index 0000000000..8c29516533
 --- /dev/null
 +++ b/apps/server/test/app/realtime-compression-threshold-native.test.ts
 @@ -0,0 +1,82 @@
@@ -3587,7 +3515,7 @@ index 0000000000000000000000000000000000000000..8c29516533622347344c5fd691b1aeca
 +});
 diff --git a/apps/server/test/threads/queue-missed-wake.test.ts b/apps/server/test/threads/queue-missed-wake.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ab328b2950f3dea053c5aee1045993138aac07c8
+index 0000000000..ab328b2950
 --- /dev/null
 +++ b/apps/server/test/threads/queue-missed-wake.test.ts
 @@ -0,0 +1,165 @@
@@ -3757,10 +3685,10 @@ index 0000000000000000000000000000000000000000..ab328b2950f3dea053c5aee104599313
 +  });
 +});
 diff --git a/packages/bb-app/src/launcher.ts b/packages/bb-app/src/launcher.ts
-index e424d3f3be5ed7bdbdc9588db76537b44dfc9cbb..d976c13410f1cad4205e4f3cf0f2af35efe9cc9d 100644
+index b7c41c8ebe..6474c1708b 100644
 --- a/packages/bb-app/src/launcher.ts
 +++ b/packages/bb-app/src/launcher.ts
-@@ -148,8 +148,10 @@ import {
+@@ -147,8 +147,10 @@ import {
  const HOST_AUTH_FILE_NAME = "auth.json";
  const HOST_ID_FILE_NAME = "host-id";
  const HEALTH_CHECK_TIMEOUT_MS = 60_000;
@@ -3771,7 +3699,7 @@ index e424d3f3be5ed7bdbdc9588db76537b44dfc9cbb..d976c13410f1cad4205e4f3cf0f2af35
  const MANAGED_PROCESS_TERMINATION_TIMEOUT_MS = 5_000;
  const MANAGED_PROCESS_KILL_TIMEOUT_MS = 1_000;
  const MANAGED_PROCESS_RESTART_RETRY_DELAY_MS = 1_000;
-@@ -1844,7 +1846,10 @@ async function refreshRunningServerConfig(
+@@ -1842,7 +1844,10 @@ async function refreshRunningServerConfig(
    const reloadUrl = new URL("/api/v1/system/config/reload", args.serverUrl);
    let response: Response;
    try {
@@ -3783,7 +3711,7 @@ index e424d3f3be5ed7bdbdc9588db76537b44dfc9cbb..d976c13410f1cad4205e4f3cf0f2af35
    } catch {
      if (args.required) {
        throw new Error(`Could not reach bb server at ${args.serverUrl}`);
-@@ -1852,17 +1857,25 @@ async function refreshRunningServerConfig(
+@@ -1850,17 +1855,25 @@ async function refreshRunningServerConfig(
      return false;
    }
  
@@ -3817,7 +3745,7 @@ index e424d3f3be5ed7bdbdc9588db76537b44dfc9cbb..d976c13410f1cad4205e4f3cf0f2af35
    throw new Error(message);
  }
  
-@@ -2373,7 +2386,7 @@ async function isHealthyServerAnswering(url: string): Promise<boolean> {
+@@ -2371,7 +2384,7 @@ async function isHealthyServerAnswering(url: string): Promise<boolean> {
  export async function waitForServerHealth(
    args: WaitForServerHealthArgs,
  ): Promise<void> {
@@ -3827,7 +3755,7 @@ index e424d3f3be5ed7bdbdc9588db76537b44dfc9cbb..d976c13410f1cad4205e4f3cf0f2af35
    let foreignServerAnswered = false;
    const describeFailure = (reason: string): string =>
 diff --git a/packages/bb-app/test/index.test.ts b/packages/bb-app/test/index.test.ts
-index f0b2d4c9ca712b8605e4d79707b788c7c012715c..cf3461bdf0f37dfc1b218d20a05080f4c8593358 100644
+index f0b2d4c9ca..cf3461bdf0 100644
 --- a/packages/bb-app/test/index.test.ts
 +++ b/packages/bb-app/test/index.test.ts
 @@ -173,6 +173,7 @@ const startupOnlyManagedEnvCases: StartupOnlyManagedEnvCase[] = [
@@ -4086,7 +4014,7 @@ index f0b2d4c9ca712b8605e4d79707b788c7c012715c..cf3461bdf0f37dfc1b218d20a05080f4
          "set",
          "BB_SERVER_URL",
 diff --git a/packages/bb-app/test/server-health-identity.test.ts b/packages/bb-app/test/server-health-identity.test.ts
-index 93d3880c0c5645d6a273ed4beef822a7df368949..696f8045449ac977a501f3be01bcc960f24d7791 100644
+index 93d3880c0c..696f804544 100644
 --- a/packages/bb-app/test/server-health-identity.test.ts
 +++ b/packages/bb-app/test/server-health-identity.test.ts
 @@ -6,7 +6,7 @@ import {
@@ -4155,10 +4083,10 @@ index 93d3880c0c5645d6a273ed4beef822a7df368949..696f8045449ac977a501f3be01bcc960
      let healthRequests = 0;
      const server = await listen((_request, response) => {
 diff --git a/packages/db/src/data/queued-thread-messages.ts b/packages/db/src/data/queued-thread-messages.ts
-index e62591c7a6f56e913d9d40fd7b27e5a62034e0b6..4e4c2cd23a1db45caa2e60e5e1c91d1ab386d466 100644
+index 244128d4ac..cc4ad84f1e 100644
 --- a/packages/db/src/data/queued-thread-messages.ts
 +++ b/packages/db/src/data/queued-thread-messages.ts
-@@ -1480,7 +1480,16 @@ export function listIdleThreadsWithQueuedMessages(
+@@ -1538,7 +1538,16 @@ export function listIdleThreadsWithQueuedMessages(
          // queued row is waiting on a clock or a plugin is not a drain
          // candidate, and listing it would re-run the whole send pipeline
          // every sweep tick for a row that cannot move.
@@ -4177,7 +4105,7 @@ index e62591c7a6f56e913d9d40fd7b27e5a62034e0b6..4e4c2cd23a1db45caa2e60e5e1c91d1a
      )
      .groupBy(threads.id)
 diff --git a/plugins/browser-automation/README.md b/plugins/browser-automation/README.md
-index b5fc83e635dd3e11b01a0474609b716573dd757b..167f1d2f2bef7d3fec27f60854d5d0f013080b84 100644
+index b5fc83e635..167f1d2f2b 100644
 --- a/plugins/browser-automation/README.md
 +++ b/plugins/browser-automation/README.md
 @@ -94,8 +94,9 @@ Headless sessions need Chrome/Chromium on that host. The plugin checks
@@ -4193,7 +4121,7 @@ index b5fc83e635dd3e11b01a0474609b716573dd757b..167f1d2f2bef7d3fec27f60854d5d0f0
  
  ## CLI and agent workflow
 diff --git a/plugins/browser-automation/runtime.test.ts b/plugins/browser-automation/runtime.test.ts
-index 07e61322e9e3f51e0b794fa4a0186091dad23dcb..0d2fcee7bd655a7d96c34634f9eb3ae83d0d8351 100644
+index 07e61322e9..0d2fcee7bd 100644
 --- a/plugins/browser-automation/runtime.test.ts
 +++ b/plugins/browser-automation/runtime.test.ts
 @@ -229,3 +229,44 @@ if (args[0] === "daemon") {
@@ -4242,7 +4170,7 @@ index 07e61322e9e3f51e0b794fa4a0186091dad23dcb..0d2fcee7bd655a7d96c34634f9eb3ae8
 +  45_000,
 +);
 diff --git a/plugins/browser-automation/runtime.ts b/plugins/browser-automation/runtime.ts
-index 76a898d0ad3fb6f7c4bf6297ee8dd3f944cf7a3a..01bcaecb56814e21d9f8309b353fdc9fdb81fff2 100644
+index 76a898d0ad..01bcaecb56 100644
 --- a/plugins/browser-automation/runtime.ts
 +++ b/plugins/browser-automation/runtime.ts
 @@ -242,7 +242,6 @@ export async function createRuntime(args: {
@@ -4254,7 +4182,7 @@ index 76a898d0ad3fb6f7c4bf6297ee8dd3f944cf7a3a..01bcaecb56814e21d9f8309b353fdc9f
              "--remote-debugging-address=127.0.0.1",
              `--user-data-dir=${profile}`,
 diff --git a/plugins/browser-automation/skills/browser-automation/SKILL.md b/plugins/browser-automation/skills/browser-automation/SKILL.md
-index 901293b1745a6193198e32a61c00bf1f2ced958f..ead1c846f5ef848f3cf1023a2af229c52f99b4be 100644
+index 901293b174..ead1c846f5 100644
 --- a/plugins/browser-automation/skills/browser-automation/SKILL.md
 +++ b/plugins/browser-automation/skills/browser-automation/SKILL.md
 @@ -18,8 +18,8 @@ already focused. New or activated controller pages follow the same rule;
@@ -4268,6 +4196,3 @@ index 901293b1745a6193198e32a61c00bf1f2ced958f..ead1c846f5ef848f3cf1023a2af229c5
  Resolve the explicit instance with `bb browser instances --host <host-id> --json`
  first. Never silently choose a different host or mode.
  Adding `--tab <tab-id>` takes control of an existing tab; do so only when the
--- 
-2.43.0
-

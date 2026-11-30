@@ -1,54 +1,11 @@
-From c4a9b90479783ce969519bad3e0f498d26b0d881 Mon Sep 17 00:00:00 2001
+From a5ef374217b34c5d749174b2d670c7e0f2e2c801 Mon Sep 17 00:00:00 2001
 From: Cole Lawrence <cole@colelawrence.com>
 Date: Fri, 13 Nov 2026 20:23:59 -0300
 Subject: [PATCH] Team navigation and diagnostics
 
----
- .../RemotePathBrowser.createFolder.test.tsx   |   3 +-
- .../MachineEnvironmentImportDialog.tsx        |   3 +-
- .../MachineEnvironmentSettings.stories.tsx    |  47 +++++-
- .../MachineEnvironmentSettings.test.tsx       | 154 ++++++++++++++++-
- .../settings/MachineEnvironmentSettings.tsx   |  90 +++++++---
- .../P6rIdentitySettingsSection.test.tsx       | 157 ++++++++++++++++++
- .../settings/P6rIdentitySettingsSection.tsx   | 125 ++++++++++++++
- .../components/settings/settings-search.ts    |   4 +
- .../components/settings/settings-sections.ts  |   1 +
- .../sidebar/SidebarNavigationModel.tsx        | 106 ++++++++++++
- .../sidebar/SidebarNavigationRail.test.tsx    |  27 +++
- .../useSidebarNavigationArrangement.ts        |  32 ++--
- .../composer/useQueuedMessageActions.ts       |  12 ++
- .../timeline/ConversationMessageContent.tsx   |  13 ++
- .../thread/timeline/P6rMessageAuthorLabel.tsx |  54 ++++++
- .../thread/timeline/ThreadTimelineRows.tsx    |   2 +
- .../ui/markdown-code-highlight.test.ts        |  74 +++++++++
- .../components/ui/markdown-code-highlight.ts  |  37 +++++
- .../cache-owners/realtime-cache-registry.ts   |   8 +
- .../hooks/cache-owners/thread-entity-store.ts |   1 +
- .../thread-runtime-cache-owner.ts             |   1 +
- .../src/hooks/realtime-cache-effects.test.ts  |  26 +++
- apps/app/src/lib/mutation-errors.test.ts      | 147 ++++++++++++++++
- apps/app/src/lib/mutation-errors.ts           | 114 ++++++++++++-
- .../src/lib/plugin-sidebar-threads.test.ts    |  22 +++
- apps/app/src/lib/plugin-sidebar-threads.ts    |   1 +
- apps/app/src/lib/plugin-slots.ts              |   8 +
- apps/app/src/views/SettingsView.tsx           |   3 +
- .../ThreadDetailPromptArea.test.tsx           |   1 +
- packages/shared-ui/package.json               |   5 +
- packages/shared-ui/src/lib/pkl-highlight.ts   | 135 +++++++++++++++
- plugins/monaco-editor/lib/languages.ts        |   1 +
- plugins/monaco-editor/lib/pkl-highlight.ts    | 135 +++++++++++++++
- plugins/monaco-editor/lib/pkl-language.ts     |  56 +++++++
- plugins/monaco-editor/monaco-bundle/editor.js |   4 +
- 35 files changed, 1557 insertions(+), 52 deletions(-)
- create mode 100644 apps/app/src/components/settings/P6rIdentitySettingsSection.test.tsx
- create mode 100644 apps/app/src/components/settings/P6rIdentitySettingsSection.tsx
- create mode 100644 apps/app/src/components/thread/timeline/P6rMessageAuthorLabel.tsx
- create mode 100644 packages/shared-ui/src/lib/pkl-highlight.ts
- create mode 100644 plugins/monaco-editor/lib/pkl-highlight.ts
- create mode 100644 plugins/monaco-editor/lib/pkl-language.ts
 
 diff --git a/apps/app/src/components/dialogs/RemotePathBrowser.createFolder.test.tsx b/apps/app/src/components/dialogs/RemotePathBrowser.createFolder.test.tsx
-index 0912bbf67fc57b8a42dc359361a11d58d84f5c1b..a02d308985605e226ca5068f54afe50b2cb39c74 100644
+index 0912bbf67f..a02d308985 100644
 --- a/apps/app/src/components/dialogs/RemotePathBrowser.createFolder.test.tsx
 +++ b/apps/app/src/components/dialogs/RemotePathBrowser.createFolder.test.tsx
 @@ -49,7 +49,8 @@ beforeEach(() => {
@@ -62,7 +19,7 @@ index 0912bbf67fc57b8a42dc359361a11d58d84f5c1b..a02d308985605e226ca5068f54afe50b
    vi.clearAllMocks();
    vi.restoreAllMocks();
 diff --git a/apps/app/src/components/settings/MachineEnvironmentImportDialog.tsx b/apps/app/src/components/settings/MachineEnvironmentImportDialog.tsx
-index 49047d9b175477742c811a8d49ae9c077dc3fc3f..a95e9fb33ab8af5dfb9cfff5a535ff70d660f4c4 100644
+index 49047d9b17..a95e9fb33a 100644
 --- a/apps/app/src/components/settings/MachineEnvironmentImportDialog.tsx
 +++ b/apps/app/src/components/settings/MachineEnvironmentImportDialog.tsx
 @@ -36,7 +36,8 @@ export function MachineEnvironmentImportDialog({
@@ -76,7 +33,7 @@ index 49047d9b175477742c811a8d49ae9c077dc3fc3f..a95e9fb33ab8af5dfb9cfff5a535ff70
          </DialogHeader>
          <Textarea
 diff --git a/apps/app/src/components/settings/MachineEnvironmentSettings.stories.tsx b/apps/app/src/components/settings/MachineEnvironmentSettings.stories.tsx
-index 239665184b6ca89977c26c4465cf68dcd138e96a..082d56a8e8210600136565e3a87a807d72f2abcd 100644
+index 3dee60b1e1..b7611b78b6 100644
 --- a/apps/app/src/components/settings/MachineEnvironmentSettings.stories.tsx
 +++ b/apps/app/src/components/settings/MachineEnvironmentSettings.stories.tsx
 @@ -22,6 +22,14 @@ function secret(name: string, note: string | null = null): Variable {
@@ -198,7 +155,7 @@ index 239665184b6ca89977c26c4465cf68dcd138e96a..082d56a8e8210600136565e3a87a807d
            />
          </RowStage>
 diff --git a/apps/app/src/components/settings/MachineEnvironmentSettings.test.tsx b/apps/app/src/components/settings/MachineEnvironmentSettings.test.tsx
-index a56ee2b5045ff0c2025f058224213ba3c4747edd..c5c8f05620bdd12e2b6677be141e6129b3faa701 100644
+index a56ee2b504..c5c8f05620 100644
 --- a/apps/app/src/components/settings/MachineEnvironmentSettings.test.tsx
 +++ b/apps/app/src/components/settings/MachineEnvironmentSettings.test.tsx
 @@ -78,12 +78,33 @@ async function show(
@@ -399,7 +356,7 @@ index a56ee2b5045ff0c2025f058224213ba3c4747edd..c5c8f05620bdd12e2b6677be141e6129
    );
  });
 diff --git a/apps/app/src/components/settings/MachineEnvironmentSettings.tsx b/apps/app/src/components/settings/MachineEnvironmentSettings.tsx
-index 54aa9d08a7fe3c409b38a6a4810ec4135c181b0f..8e48ac9428da7dd77f4382460ed05561051a64ff 100644
+index ad5af6ff32..34dcfd150c 100644
 --- a/apps/app/src/components/settings/MachineEnvironmentSettings.tsx
 +++ b/apps/app/src/components/settings/MachineEnvironmentSettings.tsx
 @@ -28,10 +28,13 @@ import { machineEnvironmentQueryKey } from "@/hooks/queries/query-keys";
@@ -602,7 +559,7 @@ index 54aa9d08a7fe3c409b38a6a4810ec4135c181b0f..8e48ac9428da7dd77f4382460ed05561
 +}
 diff --git a/apps/app/src/components/settings/P6rIdentitySettingsSection.test.tsx b/apps/app/src/components/settings/P6rIdentitySettingsSection.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..934e9842657c96d692958b05643f5f7b8e3eeb57
+index 0000000000..934e984265
 --- /dev/null
 +++ b/apps/app/src/components/settings/P6rIdentitySettingsSection.test.tsx
 @@ -0,0 +1,157 @@
@@ -765,7 +722,7 @@ index 0000000000000000000000000000000000000000..934e9842657c96d692958b05643f5f7b
 +});
 diff --git a/apps/app/src/components/settings/P6rIdentitySettingsSection.tsx b/apps/app/src/components/settings/P6rIdentitySettingsSection.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..e1bce7b21de380facc0ea531ae30b82b738ec5d9
+index 0000000000..e1bce7b21d
 --- /dev/null
 +++ b/apps/app/src/components/settings/P6rIdentitySettingsSection.tsx
 @@ -0,0 +1,125 @@
@@ -895,10 +852,10 @@ index 0000000000000000000000000000000000000000..e1bce7b21de380facc0ea531ae30b82b
 +  );
 +}
 diff --git a/apps/app/src/components/settings/settings-search.ts b/apps/app/src/components/settings/settings-search.ts
-index c7d16a556b938b4bbed5d3a820a4a2a5a64ccdf6..d901d0bd3018041cc78bc1ed639fcf42393978be 100644
+index 68ab51da1c..9fa80f7588 100644
 --- a/apps/app/src/components/settings/settings-search.ts
 +++ b/apps/app/src/components/settings/settings-search.ts
-@@ -36,6 +36,10 @@ export const SETTINGS_SEARCH_INDEX: Record<
+@@ -39,6 +39,10 @@ export const SETTINGS_SEARCH_INDEX: Record<
    SettingsSectionId,
    SettingsSearchSection
  > = {
@@ -910,10 +867,10 @@ index c7d16a556b938b4bbed5d3a820a4a2a5a64ccdf6..d901d0bd3018041cc78bc1ed639fcf42
      keywords: ["preferences"],
      settings: [
 diff --git a/apps/app/src/components/settings/settings-sections.ts b/apps/app/src/components/settings/settings-sections.ts
-index 2b8f333a8e28532753cc8b2cb9eca7d33255ac32..5b13658ca51c0abd5d055e7ab6135b18cb60e922 100644
+index 82d7e714d2..fe3a683773 100644
 --- a/apps/app/src/components/settings/settings-sections.ts
 +++ b/apps/app/src/components/settings/settings-sections.ts
-@@ -3,6 +3,7 @@ import { SETTINGS_ROUTE_PATH, getSettingsRoutePath } from "@/lib/route-paths";
+@@ -4,6 +4,7 @@ import { SETTINGS_ROUTE_PATH } from "@/lib/route-paths";
  
  export const SETTINGS_NAV_SECTIONS = [
    { icon: "Settings", id: "general", label: "General" },
@@ -922,7 +879,7 @@ index 2b8f333a8e28532753cc8b2cb9eca7d33255ac32..5b13658ca51c0abd5d055e7ab6135b18
    { icon: "AiBrain01", id: "ai-services", label: "AI services" },
    { icon: "Palette", id: "appearance", label: "Appearance" },
 diff --git a/apps/app/src/components/sidebar/SidebarNavigationModel.tsx b/apps/app/src/components/sidebar/SidebarNavigationModel.tsx
-index a8ee5f19a6aedb392c8646e46cc343c2717be678..a39cb3ed7ff5b6a12c3243b8c4545433cc259ff6 100644
+index a748b7cad9..6040decbd9 100644
 --- a/apps/app/src/components/sidebar/SidebarNavigationModel.tsx
 +++ b/apps/app/src/components/sidebar/SidebarNavigationModel.tsx
 @@ -1,5 +1,6 @@
@@ -932,7 +889,7 @@ index a8ee5f19a6aedb392c8646e46cc343c2717be678..a39cb3ed7ff5b6a12c3243b8c4545433
    useContext,
    useEffect,
    useLayoutEffect,
-@@ -17,6 +18,9 @@ import type {
+@@ -18,6 +19,9 @@ import type {
    ExperimentalSidebarNavigationItem,
    ExperimentalSidebarNavigationState,
  } from "@get-bb/plugin-sdk";
@@ -942,7 +899,7 @@ index a8ee5f19a6aedb392c8646e46cc343c2717be678..a39cb3ed7ff5b6a12c3243b8c4545433
  import { Icon, type IconName } from "@bb/shared-ui/icon";
  import {
    useAppCommandRunner,
-@@ -79,6 +83,53 @@ export interface SidebarNavigationModel {
+@@ -81,6 +85,53 @@ export interface SidebarNavigationModel {
  const SidebarNavigationModelContext =
    createContext<SidebarNavigationModel | null>(null);
  
@@ -996,7 +953,7 @@ index a8ee5f19a6aedb392c8646e46cc343c2717be678..a39cb3ed7ff5b6a12c3243b8c4545433
  const HOST_ICON_NAMES: Record<
    Extract<ExperimentalSidebarNavigationIcon, { kind: "host" }>["name"],
    IconName
-@@ -175,9 +226,56 @@ export function SidebarNavigationModelProvider({
+@@ -177,9 +228,56 @@ export function SidebarNavigationModelProvider({
      () => createSidebarNavigationRows(panelEntries),
      [panelEntries],
    );
@@ -1053,7 +1010,7 @@ index a8ee5f19a6aedb392c8646e46cc343c2717be678..a39cb3ed7ff5b6a12c3243b8c4545433
    );
    const rowsById = useMemo(
      () => new Map(rows.map((row) => [getPluginNavPanelKey(row), row])),
-@@ -436,6 +534,14 @@ export function SidebarNavigationModelProvider({
+@@ -439,6 +537,14 @@ export function SidebarNavigationModelProvider({
    return (
      <SidebarNavigationModelContext.Provider value={model}>
        <NavigationBadgeSources panels={badgedPanels} setBadges={setBadges} />
@@ -1069,7 +1026,7 @@ index a8ee5f19a6aedb392c8646e46cc343c2717be678..a39cb3ed7ff5b6a12c3243b8c4545433
      </SidebarNavigationModelContext.Provider>
    );
 diff --git a/apps/app/src/components/sidebar/SidebarNavigationRail.test.tsx b/apps/app/src/components/sidebar/SidebarNavigationRail.test.tsx
-index f3813eb4bfaad0635813f132aea345832388605a..042ed1ffd1c78f5bbbd605b542fa1d8e94968b07 100644
+index 98f24c270d..71d09b4bb2 100644
 --- a/apps/app/src/components/sidebar/SidebarNavigationRail.test.tsx
 +++ b/apps/app/src/components/sidebar/SidebarNavigationRail.test.tsx
 @@ -11,6 +11,7 @@ import {
@@ -1088,7 +1045,7 @@ index f3813eb4bfaad0635813f132aea345832388605a..042ed1ffd1c78f5bbbd605b542fa1d8e
  const mocks = vi.hoisted(() => ({
    dispatch: vi.fn(),
    onNavigate: vi.fn(),
-@@ -765,6 +767,31 @@ describe("Rail", () => {
+@@ -788,6 +790,31 @@ describe("Rail", () => {
      ).toBe("warning");
    });
  
@@ -1121,7 +1078,7 @@ index f3813eb4bfaad0635813f132aea345832388605a..042ed1ffd1c78f5bbbd605b542fa1d8e
      renderRail(THREAD_PATH, {
        visibleKeys: ["__bb__/new-thread", "__bb__/extensions"],
 diff --git a/apps/app/src/components/sidebar/useSidebarNavigationArrangement.ts b/apps/app/src/components/sidebar/useSidebarNavigationArrangement.ts
-index 5d8ed2ce6684790a7b69edf1823256bc6e992d7a..47e3404208aedac38fdb09dd8c154c439484b1bd 100644
+index 5d8ed2ce66..47e3404208 100644
 --- a/apps/app/src/components/sidebar/useSidebarNavigationArrangement.ts
 +++ b/apps/app/src/components/sidebar/useSidebarNavigationArrangement.ts
 @@ -1,5 +1,6 @@
@@ -1215,7 +1172,7 @@ index 5d8ed2ce6684790a7b69edf1823256bc6e992d7a..47e3404208aedac38fdb09dd8c154c43
  
    const setVisible = useCallback(
 diff --git a/apps/app/src/components/thread/composer/useQueuedMessageActions.ts b/apps/app/src/components/thread/composer/useQueuedMessageActions.ts
-index 812229c16ea1937f67e4e3a45f4e5c2e05d1908f..a38af5fb74ab291ab3a5316da6c9ac041337419f 100644
+index 812229c16e..a38af5fb74 100644
 --- a/apps/app/src/components/thread/composer/useQueuedMessageActions.ts
 +++ b/apps/app/src/components/thread/composer/useQueuedMessageActions.ts
 @@ -106,6 +106,7 @@ async function sendQueuedMessageWithProcessing({
@@ -1259,7 +1216,7 @@ index 812229c16ea1937f67e4e3a45f4e5c2e05d1908f..a38af5fb74ab291ab3a5316da6c9ac04
      },
      [onSendSuccess, sendProcessingPersistence, sendQueuedMessage, threadId],
 diff --git a/apps/app/src/components/thread/timeline/ConversationMessageContent.tsx b/apps/app/src/components/thread/timeline/ConversationMessageContent.tsx
-index 52ecff2576095d4e42bc50c90c4aeffd0269600e..2cef8d9a2920e9d2a1a888ea501db2d9b35ffe91 100644
+index 52ecff2576..2cef8d9a29 100644
 --- a/apps/app/src/components/thread/timeline/ConversationMessageContent.tsx
 +++ b/apps/app/src/components/thread/timeline/ConversationMessageContent.tsx
 @@ -6,6 +6,8 @@ import {
@@ -1319,7 +1276,7 @@ index 52ecff2576095d4e42bc50c90c4aeffd0269600e..2cef8d9a2920e9d2a1a888ea501db2d9
          senderThreadTitle={props.senderThreadTitle}
 diff --git a/apps/app/src/components/thread/timeline/P6rMessageAuthorLabel.tsx b/apps/app/src/components/thread/timeline/P6rMessageAuthorLabel.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..0703782db51a4b59226693130d7e41404130c56b
+index 0000000000..0703782db5
 --- /dev/null
 +++ b/apps/app/src/components/thread/timeline/P6rMessageAuthorLabel.tsx
 @@ -0,0 +1,54 @@
@@ -1378,10 +1335,10 @@ index 0000000000000000000000000000000000000000..0703782db51a4b59226693130d7e4140
 +  );
 +}
 diff --git a/apps/app/src/components/thread/timeline/ThreadTimelineRows.tsx b/apps/app/src/components/thread/timeline/ThreadTimelineRows.tsx
-index 37d51429c41281e369b2285c22a015dfc78b904b..3877fb77b45d5e54270da188cebcb1ad1c92884e 100644
+index a8d7708c3b..d9fbae00f4 100644
 --- a/apps/app/src/components/thread/timeline/ThreadTimelineRows.tsx
 +++ b/apps/app/src/components/thread/timeline/ThreadTimelineRows.tsx
-@@ -1004,6 +1004,8 @@ const ConversationRowContent = memo(function ConversationRowContent({
+@@ -1006,6 +1006,8 @@ const ConversationRowContent = memo(function ConversationRowContent({
            projectId={projectId}
            resolveMentionLink={resolveMentionLink}
            resolveUserAttachmentImageSrc={resolveUserAttachmentImageSrc}
@@ -1391,7 +1348,7 @@ index 37d51429c41281e369b2285c22a015dfc78b904b..3877fb77b45d5e54270da188cebcb1ad
            onTitleAction={onTitleAction}
            senderThreadId={row.senderThreadId}
 diff --git a/apps/app/src/components/ui/markdown-code-highlight.test.ts b/apps/app/src/components/ui/markdown-code-highlight.test.ts
-index bca1c3a5082a1ab880187f6d24f7bdc08279dfb9..6d5a0ab27a1425dd73e574d8ba664347a5951cd7 100644
+index bca1c3a508..6d5a0ab27a 100644
 --- a/apps/app/src/components/ui/markdown-code-highlight.test.ts
 +++ b/apps/app/src/components/ui/markdown-code-highlight.test.ts
 @@ -1,3 +1,7 @@
@@ -1477,7 +1434,7 @@ index bca1c3a5082a1ab880187f6d24f7bdc08279dfb9..6d5a0ab27a1425dd73e574d8ba664347
 +  });
 +});
 diff --git a/apps/app/src/components/ui/markdown-code-highlight.ts b/apps/app/src/components/ui/markdown-code-highlight.ts
-index 368f0d5c023bbe68dd4aae62bb5b7d3d339ffbb9..bd00808c6a970b3428300e0e5a50900ef84fe7aa 100644
+index 368f0d5c02..bd00808c6a 100644
 --- a/apps/app/src/components/ui/markdown-code-highlight.ts
 +++ b/apps/app/src/components/ui/markdown-code-highlight.ts
 @@ -1,3 +1,9 @@
@@ -1533,10 +1490,10 @@ index 368f0d5c023bbe68dd4aae62bb5b7d3d339ffbb9..bd00808c6a970b3428300e0e5a50900e
 +  return render({ value: code, lines });
 +}
 diff --git a/apps/app/src/hooks/cache-owners/realtime-cache-registry.ts b/apps/app/src/hooks/cache-owners/realtime-cache-registry.ts
-index 3e100299f626b852de14090838bdd2fbfcc3c0e5..54dfbdd62568e16ad67dd69feafa3a4a8ac1741b 100644
+index 7858eaba11..8b7a486365 100644
 --- a/apps/app/src/hooks/cache-owners/realtime-cache-registry.ts
 +++ b/apps/app/src/hooks/cache-owners/realtime-cache-registry.ts
-@@ -431,6 +431,14 @@ export const REALTIME_THREAD_CHANGE_REGISTRY = {
+@@ -432,6 +432,14 @@ export const REALTIME_THREAD_CHANGE_REGISTRY = {
        dirtyThreadStorageQueriesForThread,
      ],
    },
@@ -1552,19 +1509,19 @@ index 3e100299f626b852de14090838bdd2fbfcc3c0e5..54dfbdd62568e16ad67dd69feafa3a4a
      flush: "debounced",
      dirty: [markThreadDetailQueryStale, dirtyActiveThreadListQueries],
 diff --git a/apps/app/src/hooks/cache-owners/thread-entity-store.ts b/apps/app/src/hooks/cache-owners/thread-entity-store.ts
-index 0810fc091aaa40113f972f4a8f28c0fe2294e54e..efc4ce8af0c8e229f48e7a83015432d7ff5867e9 100644
+index ad4051c7d2..c3a4e5a237 100644
 --- a/apps/app/src/hooks/cache-owners/thread-entity-store.ts
 +++ b/apps/app/src/hooks/cache-owners/thread-entity-store.ts
-@@ -45,6 +45,7 @@ export interface ThreadEntity {
- 
+@@ -46,6 +46,7 @@ export interface ThreadEntity {
  const LIST_FACET: Record<ListFacetKey, true> = {
+   statusChangedAt: true,
    activity: true,
 +  p6rParticipants: true,
    queuedWork: true,
    pinSortKey: true,
    hasPendingInteraction: true,
 diff --git a/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts b/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts
-index 7dc9458f82ea095e1e72d55c228532b3ac15e6d7..b17691cf9fdf195cb855a1625cf147a096caf22d 100644
+index 7dc9458f82..b17691cf9f 100644
 --- a/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts
 +++ b/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts
 @@ -379,6 +379,7 @@ function buildOptimisticQueuedMessage({
@@ -1576,10 +1533,10 @@ index 7dc9458f82ea095e1e72d55c228532b3ac15e6d7..b17691cf9fdf195cb855a1625cf147a0
      threadId: request.id,
      content: request.input,
 diff --git a/apps/app/src/hooks/realtime-cache-effects.test.ts b/apps/app/src/hooks/realtime-cache-effects.test.ts
-index e256a34bca13b7c389d98e8c7f51530e275f4522..5de91a2b2c865c25bceddf80ab15531357f26732 100644
+index ac1256cc34..70f659d8b9 100644
 --- a/apps/app/src/hooks/realtime-cache-effects.test.ts
 +++ b/apps/app/src/hooks/realtime-cache-effects.test.ts
-@@ -1595,6 +1595,32 @@ describe("createRealtimeCacheEffects", () => {
+@@ -1653,6 +1653,32 @@ describe("createRealtimeCacheEffects", () => {
      effects.dispose();
    });
  
@@ -1613,7 +1570,7 @@ index e256a34bca13b7c389d98e8c7f51530e275f4522..5de91a2b2c865c25bceddf80ab155313
      vi.useFakeTimers();
      const { effects, queryClient } = createRealtimeEffectsTestContext();
 diff --git a/apps/app/src/lib/mutation-errors.test.ts b/apps/app/src/lib/mutation-errors.test.ts
-index 9ef1a676a60768124d637a94696af43ba063a9d9..09140cdba9a8bab06897fc16c1241052b7dad5e1 100644
+index 9ef1a676a6..09140cdba9 100644
 --- a/apps/app/src/lib/mutation-errors.test.ts
 +++ b/apps/app/src/lib/mutation-errors.test.ts
 @@ -4,6 +4,7 @@ import { toast } from "sonner";
@@ -1800,7 +1757,7 @@ index 9ef1a676a60768124d637a94696af43ba063a9d9..09140cdba9a8bab06897fc16c1241052
      showMutationErrorToast({
        error: {},
 diff --git a/apps/app/src/lib/mutation-errors.ts b/apps/app/src/lib/mutation-errors.ts
-index a62daab69dc4cbd363efebea713622b870f0b3e1..927c1f846a423f100b6efa289f5134981fb18fd5 100644
+index a62daab69d..927c1f846a 100644
 --- a/apps/app/src/lib/mutation-errors.ts
 +++ b/apps/app/src/lib/mutation-errors.ts
 @@ -1,5 +1,6 @@
@@ -1966,10 +1923,10 @@ index a62daab69dc4cbd363efebea713622b870f0b3e1..927c1f846a423f100b6efa289f513498
  }
  
 diff --git a/apps/app/src/lib/plugin-sidebar-threads.test.ts b/apps/app/src/lib/plugin-sidebar-threads.test.ts
-index 62b3b83b7d2f5dc485e8f752f4982ff45f317aec..96fa2d982fad602b65faf735ee3300c13370c63e 100644
+index 8bc2ee745e..c898f83f4f 100644
 --- a/apps/app/src/lib/plugin-sidebar-threads.test.ts
 +++ b/apps/app/src/lib/plugin-sidebar-threads.test.ts
-@@ -185,6 +185,28 @@ describe("toPluginSidebarThread", () => {
+@@ -201,6 +201,28 @@ describe("toPluginSidebarThread", () => {
      expect(toPluginSidebarThread(makeThread()).providerId).toBe("codex");
    });
  
@@ -1999,7 +1956,7 @@ index 62b3b83b7d2f5dc485e8f752f4982ff45f317aec..96fa2d982fad602b65faf735ee3300c1
      const mapped = toPluginSidebarThread(
        makeThread({ environmentHostId: "host_1" }),
 diff --git a/apps/app/src/lib/plugin-sidebar-threads.ts b/apps/app/src/lib/plugin-sidebar-threads.ts
-index efea5f415e7662d49896b7a665545afbac48ca44..94113ddb6e20ef5be6d885996b842ef090250be5 100644
+index ac6fb67dfa..c409e18004 100644
 --- a/apps/app/src/lib/plugin-sidebar-threads.ts
 +++ b/apps/app/src/lib/plugin-sidebar-threads.ts
 @@ -70,6 +70,7 @@ export function toPluginSidebarThread(
@@ -2011,10 +1968,10 @@ index efea5f415e7662d49896b7a665545afbac48ca44..94113ddb6e20ef5be6d885996b842ef0
      pinnedAt: entry.pinnedAt,
      pinSortKey: entry.pinSortKey,
 diff --git a/apps/app/src/lib/plugin-slots.ts b/apps/app/src/lib/plugin-slots.ts
-index daa649b492438fb03a13a4e0c2a10ed9fb3ec4a1..54cb6418d93f7cd7dd0db100a399e9f936101d59 100644
+index e7aaebde50..1a0e59c049 100644
 --- a/apps/app/src/lib/plugin-slots.ts
 +++ b/apps/app/src/lib/plugin-slots.ts
-@@ -22,6 +22,7 @@ import type {
+@@ -24,6 +24,7 @@ import type {
    ExperimentalIconRegistration,
    PluginSettingsSectionRegistration,
    PluginSidebarFooterActionRegistration,
@@ -2022,7 +1979,7 @@ index daa649b492438fb03a13a4e0c2a10ed9fb3ec4a1..54cb6418d93f7cd7dd0db100a399e9f9
    PluginSourceCodeRendererRegistration,
    ExperimentalThreadContextSegmentRegistration,
    ExperimentalThreadInfoRowRegistration,
-@@ -64,6 +65,7 @@ export interface PluginRegistrationSet {
+@@ -85,6 +86,7 @@ export interface PluginRegistrationSet {
    pendingInteractions?: readonly PluginPendingInteractionRegistration[];
    sidebarFooterActions: readonly PluginSidebarFooterActionRegistration[];
    experimentalSidebarFooterItems?: readonly CollectedExperimentalSidebarFooterItem[];
@@ -2030,7 +1987,7 @@ index daa649b492438fb03a13a4e0c2a10ed9fb3ec4a1..54cb6418d93f7cd7dd0db100a399e9f9
    threadLists?: readonly PluginThreadListRegistration[];
    experimentalSidebarNavigations?: readonly CollectedSidebarNavigationRegistration[];
    threadHeaderActions?: readonly LegacyThreadHeaderActionRegistration[];
-@@ -137,6 +139,8 @@ export interface PluginPendingInteractionSlot
+@@ -160,6 +162,8 @@ export interface PluginPendingInteractionSlot
    extends PluginPendingInteractionRegistration, PluginSlotBase {}
  export type PluginSidebarFooterItemSlot = CollectedSidebarFooterItem &
    PluginSlotBase;
@@ -2039,7 +1996,7 @@ index daa649b492438fb03a13a4e0c2a10ed9fb3ec4a1..54cb6418d93f7cd7dd0db100a399e9f9
  export interface PluginThreadListSlot
    extends PluginThreadListRegistration, PluginSlotBase {}
  export interface ExperimentalSidebarNavigationSlot
-@@ -204,6 +208,7 @@ export interface PluginSlotSnapshot {
+@@ -231,6 +235,7 @@ export interface PluginSlotSnapshot {
    composerCustomizations: readonly PluginComposerCustomizationSlot[];
    pendingInteractions: readonly PluginPendingInteractionSlot[];
    sidebarFooterItems: readonly PluginSidebarFooterItemSlot[];
@@ -2047,7 +2004,7 @@ index daa649b492438fb03a13a4e0c2a10ed9fb3ec4a1..54cb6418d93f7cd7dd0db100a399e9f9
    threadLists: readonly PluginThreadListSlot[];
    experimentalSidebarNavigations: readonly ExperimentalSidebarNavigationSlot[];
    threadHeaderActions: readonly PluginThreadHeaderActionSlot[];
-@@ -245,6 +250,7 @@ export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
+@@ -274,6 +279,7 @@ export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
    composerCustomizations: [],
    pendingInteractions: [],
    sidebarFooterItems: [],
@@ -2055,7 +2012,7 @@ index daa649b492438fb03a13a4e0c2a10ed9fb3ec4a1..54cb6418d93f7cd7dd0db100a399e9f9
    threadLists: [],
    experimentalSidebarNavigations: [],
    threadHeaderActions: [],
-@@ -294,6 +300,7 @@ const SLOT_KINDS: readonly SlotKind[] = [
+@@ -325,6 +331,7 @@ const SLOT_KINDS: readonly SlotKind[] = [
    "composerCustomizations",
    "pendingInteractions",
    "sidebarFooterItems",
@@ -2063,7 +2020,7 @@ index daa649b492438fb03a13a4e0c2a10ed9fb3ec4a1..54cb6418d93f7cd7dd0db100a399e9f9
    "threadLists",
    "experimentalSidebarNavigations",
    "threadHeaderActions",
-@@ -390,6 +397,7 @@ function flattenRegistrations(
+@@ -423,6 +430,7 @@ function flattenRegistrations(
      composerCustomizations: stamp(set.composerCustomizations),
      pendingInteractions: stamp(set.pendingInteractions),
      sidebarFooterItems: stamp<CollectedSidebarFooterItem>(sidebarFooterItems),
@@ -2072,18 +2029,18 @@ index daa649b492438fb03a13a4e0c2a10ed9fb3ec4a1..54cb6418d93f7cd7dd0db100a399e9f9
      experimentalSidebarNavigations: stamp(set.experimentalSidebarNavigations),
      threadHeaderActions: stamp(set.threadHeaderActions),
 diff --git a/apps/app/src/views/SettingsView.tsx b/apps/app/src/views/SettingsView.tsx
-index 48294f9fed8f3168e4f49355b2773b686280ea7d..6b89331344b6b19d0210ded425ee687db0da3116 100644
+index 66ad05b88f..7fc3deb477 100644
 --- a/apps/app/src/views/SettingsView.tsx
 +++ b/apps/app/src/views/SettingsView.tsx
-@@ -2,6 +2,7 @@ import { ApplicationLinkApprovalsSettings } from "@/components/settings/Applicat
+@@ -3,6 +3,7 @@ import { useOpenNewThread } from "@/hooks/useOpenNewThread";
  import { MobileAppSection } from "@/components/settings/MobileAppSection";
  import { MachineEnvironmentSettings } from "@/components/settings/MachineEnvironmentSettings";
  import { MachineAccessSettings } from "@/components/settings/MachineAccessSettings";
 +import { P6rIdentitySettingsSection } from "@/components/settings/P6rIdentitySettingsSection";
  import { useMemo, useRef, useState, type ReactNode } from "react";
- import {
-   Navigate,
-@@ -1357,6 +1358,8 @@ export function SettingsView() {
+ import { Navigate, useLocation, matchPath } from "react-router-dom";
+ import "@bb/shared-ui/icon-extended";
+@@ -1346,6 +1347,8 @@ export function SettingsView() {
      );
    } else if (activeSection === "ai-services") {
      content = <AiServicesSettingsSection />;
@@ -2093,10 +2050,10 @@ index 48294f9fed8f3168e4f49355b2773b686280ea7d..6b89331344b6b19d0210ded425ee687d
      content = (
        <AppearanceSettingsSection
 diff --git a/apps/app/src/views/thread-detail/ThreadDetailPromptArea.test.tsx b/apps/app/src/views/thread-detail/ThreadDetailPromptArea.test.tsx
-index 1718d43441b831f3a2c54160dfce9c16226fd8a2..56684e2cb13cbb2e45631e514f794cbc45e5d895 100644
+index c7b4d2346a..0eeaa4c31e 100644
 --- a/apps/app/src/views/thread-detail/ThreadDetailPromptArea.test.tsx
 +++ b/apps/app/src/views/thread-detail/ThreadDetailPromptArea.test.tsx
-@@ -1583,6 +1583,7 @@ describe("ThreadDetailPromptArea", () => {
+@@ -1633,6 +1633,7 @@ describe("ThreadDetailPromptArea", () => {
          "Failed to update queued message",
          {
            description: "Queued message changed",
@@ -2105,13 +2062,13 @@ index 1718d43441b831f3a2c54160dfce9c16226fd8a2..56684e2cb13cbb2e45631e514f794cbc
        ),
      );
 diff --git a/packages/shared-ui/package.json b/packages/shared-ui/package.json
-index a7f0616e92c33a5d2a03e6fb85cd31610abe431a..6fe88263a082395e7f81a4b29aeeda5bf71f2624 100644
+index 4bc45bb617..e9ce447979 100644
 --- a/packages/shared-ui/package.json
 +++ b/packages/shared-ui/package.json
-@@ -558,6 +558,11 @@
-       "source": "./src/components/ui/list-loading-placeholder.tsx",
-       "types": "./src/components/ui/list-loading-placeholder.tsx",
-       "default": "./src/components/ui/list-loading-placeholder.tsx"
+@@ -598,6 +598,11 @@
+       "source": "./src/components/ui/settings-section.tsx",
+       "types": "./src/components/ui/settings-section.tsx",
+       "default": "./src/components/ui/settings-section.tsx"
 +    },
 +    "./pkl-highlight": {
 +      "source": "./src/lib/pkl-highlight.ts",
@@ -2122,7 +2079,7 @@ index a7f0616e92c33a5d2a03e6fb85cd31610abe431a..6fe88263a082395e7f81a4b29aeeda5b
    "scripts": {
 diff --git a/packages/shared-ui/src/lib/pkl-highlight.ts b/packages/shared-ui/src/lib/pkl-highlight.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8be2aabfe772325fe72df996c368e2df36ebc761
+index 0000000000..8be2aabfe7
 --- /dev/null
 +++ b/packages/shared-ui/src/lib/pkl-highlight.ts
 @@ -0,0 +1,135 @@
@@ -2262,7 +2219,7 @@ index 0000000000000000000000000000000000000000..8be2aabfe772325fe72df996c368e2df
 +  return { tokens, state };
 +}
 diff --git a/plugins/monaco-editor/lib/languages.ts b/plugins/monaco-editor/lib/languages.ts
-index ea8496450363f5a59656f695235819536fa260c6..3f7ecd743e12f975c570b651e32bd9402d209d66 100644
+index ea84964503..3f7ecd743e 100644
 --- a/plugins/monaco-editor/lib/languages.ts
 +++ b/plugins/monaco-editor/lib/languages.ts
 @@ -20,6 +20,7 @@ const LANGUAGE_BY_EXTENSION: Record<string, string> = {
@@ -2275,7 +2232,7 @@ index ea8496450363f5a59656f695235819536fa260c6..3f7ecd743e12f975c570b651e32bd940
    cfg: "ini",
 diff --git a/plugins/monaco-editor/lib/pkl-highlight.ts b/plugins/monaco-editor/lib/pkl-highlight.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8be2aabfe772325fe72df996c368e2df36ebc761
+index 0000000000..8be2aabfe7
 --- /dev/null
 +++ b/plugins/monaco-editor/lib/pkl-highlight.ts
 @@ -0,0 +1,135 @@
@@ -2416,7 +2373,7 @@ index 0000000000000000000000000000000000000000..8be2aabfe772325fe72df996c368e2df
 +}
 diff --git a/plugins/monaco-editor/lib/pkl-language.ts b/plugins/monaco-editor/lib/pkl-language.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ea61599754ead8ca4e9692afc6aea1b9ec57b72b
+index 0000000000..ea61599754
 --- /dev/null
 +++ b/plugins/monaco-editor/lib/pkl-language.ts
 @@ -0,0 +1,56 @@
@@ -2477,7 +2434,7 @@ index 0000000000000000000000000000000000000000..ea61599754ead8ca4e9692afc6aea1b9
 +  });
 +}
 diff --git a/plugins/monaco-editor/monaco-bundle/editor.js b/plugins/monaco-editor/monaco-bundle/editor.js
-index 2b6ea63e0ada1cd3712102f7372e65774204dd9b..32421336c2a5754ea1e619548894f032ba4de66c 100644
+index 2b6ea63e0a..32421336c2 100644
 --- a/plugins/monaco-editor/monaco-bundle/editor.js
 +++ b/plugins/monaco-editor/monaco-bundle/editor.js
 @@ -1,2 +1,6 @@
@@ -2487,6 +2444,3 @@ index 2b6ea63e0ada1cd3712102f7372e65774204dd9b..32421336c2a5754ea1e619548894f032
 +import * as monacoApi from "monaco-editor/editor/editor.api.js";
 +import { registerPkl } from "../lib/pkl-language.ts";
 +registerPkl(monacoApi);
--- 
-2.43.0
-

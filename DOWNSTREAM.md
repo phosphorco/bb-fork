@@ -43,3 +43,97 @@ Base: `df9619d8e8aac4aff00c0c3ff9b8ef4e2823e4f2` (BB 0.50.1 plus 38 main commits
 - Isolated fresh state (no inherited `BB_*` environment, ports 41886/41887): health was 200 within 2 s, 40 plugins loaded (30 running, 10 disabled built-in defaults), the local host connected, and no error-level logs were written.
 - Broad suite: the 15 packages that fail on the current `main` materialization were rerun on both trees without the inherited service environment. The candidate had 52 failed and 17,316 passed tests; the baseline had 56 failed and 16,213 passed. After the refresh fixes, every candidate failure either reproduces on the baseline (identical test names: migration bridge/classification fixtures, contract allowlist, provider parity, CLI index, queue/clear races, fault barriers and others) or passes on both trees in isolation (load-sensitive app, daemon and timeline cases). No candidate-only deterministic failure remains.
 - Not established: full CI success (the test jobs were already red on `main`), live behavior of every installed direct plugin, publication of the matching fork SDK artifact, and an observed live activation.
+
+
+# Upstream refresh — November 30, 2026
+
+Frozen base: `9fc30ffb5112f00391a135bcede4328c57596c76`, 186 commits beyond
+`df9619d8e8`. Package `0.50.1` is unchanged upstream, so commit/tree and artifact
+hashes identify this release. Host protocol advances 271→285; native SDK advances
+0.6.164→0.6.207. The fork SDK is
+`0.6.207+phosphor.9fc30ffb.upgrade1`.
+
+Every existing capability was reviewed against the frozen source. The current
+catalog is authoritative; the following explains this refresh's decisions.
+
+- Retained state: native migrations0000–0172 and their SQL remain intact.
+  Downstream tags0145_identity_context_bridge and0146_environment_secret_classification
+  retain exact SQL, timestamps and receipt hashes at journal positions173/174.
+  Positions160/161 from the old queue are not installed receipt identities.
+  Native0161 snapshot remains unchanged; merged0174 adds the existing downstream
+  schema delta to native0172. No applied history is renamed or rewritten.
+  Removal path: retire bridge handling only after all supported retained states
+  no longer need it; retained historical receipts remain data.
+- Trusted authorship: retain durable authors, editors, operation receipts,
+  participants and request correlation. Native queue batching, execution-source
+  tracking and compact-after-waits own dispatch mechanics. Downstream authors
+  follow those paths, including manual compaction. Removal path: upstream must
+  supply equivalent verified attribution and immutable operation semantics.
+- Shared plugin contracts: retain identity boundaries, facets, execution
+  projections, sidebar publication and contribution correlation. Adopt native
+  required list limits, Info/rail/outline APIs and skill reconfiguration without
+  parallel versions. Native public UI slots do not implement these attribution
+  or projection contracts. Removal path: equivalent public native contracts and
+  verified consumer adoption.
+- Inference: retain required external relay, server-held credential boundary,
+  explicit secret classification and provider evidence. Native running-turn
+  approval preservation, skill reconfiguration, per-thread sandbox grants and
+  Codex command-environment inheritance remain authoritative. Old attach/setup
+  fixtures are retired because native environment hooks own setup. Removal
+  path: equivalent native relay enforcement, credential provenance and evidence.
+- Team navigation: retain participants, viewer identity, composer/queue author
+  presentation, native diagnostic detail and Pkl highlighting. New native slots
+  are adopted without claiming they replace shared actor/facet state. Removal
+  path: verified equivalent native behavior for each retained presentation seam.
+- Lifecycle/transport: native #8200 already detaches machine-provider recovery;
+  retain only the additional once-before-ingress thread-lifecycle barrier and
+  listener-bound detached recovery. Native plugin failure containment and new
+  server-access routing coexist with dedicated Tailnet identity ingress.
+  Retain `serverNoContextTakeover`: upstream remote compression lacks the
+  small-frame threshold semantics covered by the downstream regression.
+  Removal path: native equivalent lifecycle ordering, ingress identity and
+  threshold behavior with retained consumer tests.
+- Integration: retain required package/export, environment, Modal networking,
+  browser sandbox and regression integration. Keep native fixtures where the
+  owning implementation changed; remove obsolete attach/setup fixture edits.
+  The removed runtime-global write-roots option is not restored; native grants
+  are per thread. Removal path: reevaluate each residual on the next refresh.
+- Prompt wording: preserve the focused authored-source patch under
+  PROMPT-POLICY.md “Follow the agreed return route” and “Match the audience”.
+  New native guide content remains intact. Removal path: equivalent native guide
+  configuration; interpolated message content is never rewritten.
+
+## Current qualification
+
+Source replay/catalog and build/test results are recorded with the exact tree
+and artifact receipts during this delivery. Historical checks above describe
+older cohorts and do not establish this refresh's runtime acceptance.
+Retained-state qualification, direct-plugin consumption and coordinated daemon
+protocol285 activation remain separate delivery gates. Native cold-storage
+export/import has not been qualified for downstream sidecars; this refresh does
+not select a new cold-storage policy.
+
+Frozen source tree: `73eeefc10df13565184ce60ef8244f7fba0f5067`.
+Current qualification establishes exact nine-patch replay and catalog coverage,
+122/122 typecheck tasks, 65/65 production build tasks, 61/61 lint tasks, 101
+migration tests, seven classification tests, 22 journal/snapshot/schema checks,
+80 provider parity tests, 19 compaction tests including the failing-before/passing-after
+batch author witness, 85 queue/context/fork/catalog/fault-barrier tests and the
+focused sidebar/reconnect/approval checks. The final full-suite receipt is
+recorded separately; these counts are source evidence, never live activation.
+
+Known current exceptions: the unmodified new native SQL ownership guard finds
+107 retained server/P6R SQL sites, versus 336 on the exact old selected tree
+under the byte-identical instrument; its normalized target path/method footprint
+adds none. The guard remains red, with no allowlist or weakened expectation.
+The native Electron SQLite validation fails because the required prebuild for
+its hard-coded Electron44.10.2 fixture is unavailable on this host; an exact
+unpatched-target run reproduces it with the same installed external native
+package bytes. Three command-discovery fixtures also fail on exact unpatched
+target source because the host exposes repository/skill markers under `/tmp`;
+those markers are preserved. These are classified limits, not full-green claims.
+
+The SDK archive is `get-bb-plugin-sdk-0.6.207+phosphor.9fc30ffb.upgrade1.tgz`,
+SHA256 `6e8967320da1bb07227e78c4059fac3ef41c7b9960d555caa1c3e077cf4ffb0e`.
+Native compatibility stays0.6.207; SemVer build metadata identifies the fork.
+Publication and direct-plugin adoption are separate receipts.

@@ -1,4 +1,4 @@
-From b41b146d4004e065bbb7ceface2913239bfcf434 Mon Sep 17 00:00:00 2001
+From c67597d02e3d7b001949e4ea7c523890e13479d7 Mon Sep 17 00:00:00 2001
 From: Cole Lawrence <cole@colelawrence.com>
 Date: Fri, 13 Nov 2026 20:23:59 -0300
 Subject: [PATCH] Trusted authorship and dispatch
@@ -141,7 +141,7 @@ index 61c20d881c..963a083dcb 100644
    });
  
 diff --git a/apps/server/src/routes/threads/base.ts b/apps/server/src/routes/threads/base.ts
-index 1b4102d530..e53ddd9870 100644
+index e06252854b..b04a150d37 100644
 --- a/apps/server/src/routes/threads/base.ts
 +++ b/apps/server/src/routes/threads/base.ts
 @@ -2,6 +2,7 @@ import { operationComplete } from "../../services/lib/operation-response.js";
@@ -176,7 +176,7 @@ index 1b4102d530..e53ddd9870 100644
  
  function parseThreadIncludes(query: ThreadGetQuery): Set<ThreadIncludeOption> {
    const includes = new Set<ThreadIncludeOption>();
-@@ -349,6 +359,38 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
+@@ -350,6 +360,38 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
      );
    });
  
@@ -215,7 +215,7 @@ index 1b4102d530..e53ddd9870 100644
    get(routes.search, (context, query) => {
      const searchQuery = query.query.trim();
      if (countNonWhitespaceChars(searchQuery) < 2) {
-@@ -397,15 +439,23 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
+@@ -398,15 +440,23 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
      if (payload.sectionId) {
        requireThreadSection(deps, payload.sectionId);
      }
@@ -2772,7 +2772,7 @@ index e83db67f43..15f7011022 100644
    } catch (error) {
      deps.logger.error(
 diff --git a/apps/server/src/services/threads/dispatch-attempt.ts b/apps/server/src/services/threads/dispatch-attempt.ts
-index 2baab15e7c..7ba1fa963a 100644
+index 822213e0ed..9da11f1d21 100644
 --- a/apps/server/src/services/threads/dispatch-attempt.ts
 +++ b/apps/server/src/services/threads/dispatch-attempt.ts
 @@ -6,6 +6,11 @@ import {
@@ -2794,9 +2794,9 @@ index 2baab15e7c..7ba1fa963a 100644
 +  type DbTransaction,
 +  type QueuedThreadMessageRow,
    type RunningThreadRow,
+   FORK_HISTORY_COPY_MARK,
  } from "@bb/db";
- import {
-@@ -74,8 +81,10 @@ import {
+@@ -75,8 +82,10 @@ import {
  import { requireThreadCommandEnvironment } from "./thread-command-environment.js";
  import { assertThreadHostAcceptsWork } from "./thread-host-admission.js";
  import {
@@ -2806,7 +2806,7 @@ index 2baab15e7c..7ba1fa963a 100644
 +  type ThreadProvisionRequestArgs,
  } from "./thread-provisioning.js";
  import {
-   FORK_HISTORY_COPY_MARK,
+   threadForkDescriptorSchema,
 @@ -98,6 +107,7 @@ import {
    formatAgentThreadInput,
    resolveMessageSenderThreadId,
@@ -2860,15 +2860,6 @@ index 2baab15e7c..7ba1fa963a 100644
      payload: args.payload,
      thread: args.thread,
      trigger: args.trigger,
-@@ -457,7 +484,7 @@ async function runDispatchAttempt(
-   );
-   if (payload.compactFirst) {
-     const { compactFirst, ...request } = payload;
--    await compactThreadContext(deps, thread);
-+    await compactThreadContext(deps, thread, args.p6rAuthors);
-     payload = request;
-     args = { ...args, payload };
-   }
 @@ -469,7 +496,18 @@ async function runDispatchAttempt(
      origin: args.origin,
      originPluginId: args.originPluginId,
@@ -2888,10 +2879,10 @@ index 2baab15e7c..7ba1fa963a 100644
 +        : args.queuePayload,
      systemNotice,
      deliveryMode: run.deliveryMode,
-   };
-@@ -487,6 +525,9 @@ async function runDispatchAttempt(
-       waitingOn,
-       sendAt,
+     executionInputSources,
+@@ -496,6 +534,9 @@ async function runDispatchAttempt(
+           : futureSendAt(payload.sendAt, sendNow),
+       recheckAt,
        claimed,
 +      ...(claimed === null && args.queueReservation !== undefined
 +        ? { onCreateInTransaction: args.queueReservation }
@@ -2899,7 +2890,7 @@ index 2baab15e7c..7ba1fa963a 100644
      });
      if (entry === null) {
        // The row vanished under a re-queue (the user deleted it). Nothing is
-@@ -499,7 +540,8 @@ async function runDispatchAttempt(
+@@ -508,7 +549,8 @@ async function runDispatchAttempt(
  
    // --- 1. plugin policy ---------------------------------------------------
  
@@ -2909,7 +2900,16 @@ index 2baab15e7c..7ba1fa963a 100644
      value: null,
    };
    const continued: {
-@@ -639,6 +681,7 @@ async function runDispatchAttempt(
+@@ -648,7 +690,7 @@ async function runDispatchAttempt(
+     }
+ 
+     if (payload.compactFirst === true) {
+-      await compactThreadContext(deps, thread);
++      await compactThreadContext(deps, thread, args.p6rAuthors);
+       const { compactFirst: _compacted, ...request } = payload;
+       payload = request;
+       args = { ...args, payload };
+@@ -661,6 +703,7 @@ async function runDispatchAttempt(
      }
  
      if (firstDispatch) {
@@ -2917,7 +2917,7 @@ index 2baab15e7c..7ba1fa963a 100644
        admitted.value = await admitPendingThread(deps, {
          author,
          claimed,
-@@ -655,6 +698,9 @@ async function runDispatchAttempt(
+@@ -677,6 +720,9 @@ async function runDispatchAttempt(
                },
          respectManualStopPause,
          retryOf: args.retryOf,
@@ -2927,7 +2927,7 @@ index 2baab15e7c..7ba1fa963a 100644
          startContext: args.startContext ?? retryStartContext,
          thread,
        });
-@@ -694,8 +740,20 @@ async function runDispatchAttempt(
+@@ -714,8 +760,20 @@ async function runDispatchAttempt(
        originPluginId: args.originPluginId,
        startedOnBehalfOf: args.startedOnBehalfOf,
        parentThreadId: thread.parentThreadId,
@@ -2950,7 +2950,7 @@ index 2baab15e7c..7ba1fa963a 100644
        continueAfterHooks: continueThroughCoreWaits,
      });
      if (outcome.kind === "wait") {
-@@ -731,7 +789,23 @@ async function runDispatchAttempt(
+@@ -751,7 +809,23 @@ async function runDispatchAttempt(
    // --- 2. dispatch --------------------------------------------------------
  
    if (firstDispatch) {
@@ -2975,7 +2975,7 @@ index 2baab15e7c..7ba1fa963a 100644
      if (admission === null) {
        // The thread left `pending` underneath this attempt — a concurrent
        // attempt admitted it, or it was archived. Nothing was consumed and
-@@ -751,6 +825,8 @@ async function runDispatchAttempt(
+@@ -771,6 +845,8 @@ async function runDispatchAttempt(
    let messageSequence: number | null;
    try {
      messageSequence = await sendThreadMessage(deps, {
@@ -2984,7 +2984,7 @@ index 2baab15e7c..7ba1fa963a 100644
        environment,
        originPluginId: args.originPluginId,
        payload: resolvedPayload,
-@@ -758,10 +834,19 @@ async function runDispatchAttempt(
+@@ -778,10 +854,19 @@ async function runDispatchAttempt(
        trigger: args.trigger,
        ...(systemNotice !== null ? { systemNotice } : {}),
        ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
@@ -3006,7 +3006,7 @@ index 2baab15e7c..7ba1fa963a 100644
          if (claimed !== null) {
            consumeClaimedRows(
              claimed,
-@@ -772,9 +857,7 @@ async function runDispatchAttempt(
+@@ -792,9 +877,7 @@ async function runDispatchAttempt(
        },
      });
    } catch (error) {
@@ -3017,16 +3017,16 @@ index 2baab15e7c..7ba1fa963a 100644
      return reattemptDispatchForThreadChange(
        deps,
        args,
-@@ -789,8 +872,6 @@ async function runDispatchAttempt(
+@@ -809,8 +892,6 @@ async function runDispatchAttempt(
    return { kind: "dispatched", messageSequence };
  }
  
 -class DispatchThreadStatusChangedError extends Error {}
 -
- async function reattemptDispatchForThreadChange(
-   deps: LoggedPendingInteractionWorkSessionDeps,
-   args: DispatchAttemptArgs,
-@@ -854,9 +935,12 @@ function consumeClaimedRows(
+ function futureSendAt(
+   sendAt: number | undefined,
+   sendNow: boolean,
+@@ -880,9 +961,12 @@ function consumeClaimedRows(
  
  interface AdmitPendingThreadArgs {
    author: DispatchAuthor;
@@ -3039,9 +3039,9 @@ index 2baab15e7c..7ba1fa963a 100644
    respectManualStopPause: boolean;
    retryOf: TurnRequestRetryMarker | undefined;
    /** Creation's own record; null on a re-attempt, which reads it back. */
-@@ -867,6 +951,13 @@ interface AdmitPendingThreadArgs {
+@@ -893,6 +977,13 @@ interface AdmitPendingThreadArgs {
  interface PendingThreadAdmission {
-   claimedRow: ClaimedQueuedThreadMessageRow | null;
+   claimedRows: readonly ClaimedQueuedThreadMessageRow[];
    messageSequence: number;
 +  execution: Awaited<ReturnType<typeof buildExecutionOptions>>;
 +  input: PromptInput[];
@@ -3053,7 +3053,7 @@ index 2baab15e7c..7ba1fa963a 100644
    startingThread: Thread;
  }
  
-@@ -893,6 +984,13 @@ class PendingThreadAdmissionLost extends Error {
+@@ -919,6 +1010,13 @@ class PendingThreadAdmissionLost extends Error {
    }
  }
  
@@ -3067,10 +3067,14 @@ index 2baab15e7c..7ba1fa963a 100644
  async function admitPendingThread(
    deps: LoggedPendingInteractionWorkSessionDeps,
    args: AdmitPendingThreadArgs,
-@@ -916,7 +1014,29 @@ async function admitPendingThread(
+@@ -942,11 +1040,30 @@ async function admitPendingThread(
    const execution = await buildExecutionOptions(deps, args.payload, {
      threadId: args.thread.id,
    });
+-  const claimedRows = args.claimed ?? [];
+-  let admitted: {
+-    messageSequence: number;
+-    startingThread: NonNullable<ReturnType<typeof getThread>>;
 +  const provision: ThreadProvisionRequestArgs = {
 +    author: args.author,
 +    originPluginId: args.originPluginId,
@@ -3091,13 +3095,14 @@ index 2baab15e7c..7ba1fa963a 100644
 +    startedOnBehalfOf: startContext.startedOnBehalfOf,
 +    thread: args.thread,
 +    titleProvided: startContext.titleProvided,
-+  };
-   const claimedRow = args.claimed?.[0] ?? null;
+   };
++  const claimedRows = args.claimed ?? [];
 +  let preappendedRequest: PreappendedThreadProvisionRequest | null = null;
-   let admitted: { messageSequence: number; startingThread: Thread };
++  let admitted: { messageSequence: number; startingThread: Thread };
    try {
      admitted = deps.db.transaction(
-@@ -925,6 +1045,8 @@ async function admitPendingThread(
+       (tx) => {
+@@ -954,6 +1071,8 @@ async function admitPendingThread(
          // flip that loses to a concurrent attempt rolls the consumption back,
          // so the row stays claimed for the caller to hand back rather than
          // being deleted under a message that never dispatched.
@@ -3106,7 +3111,7 @@ index 2baab15e7c..7ba1fa963a 100644
          if (args.claimed !== null && args.claimed.length > 0) {
            consumeClaimedRows(
              args.claimed,
-@@ -943,19 +1065,9 @@ async function admitPendingThread(
+@@ -972,19 +1091,9 @@ async function admitPendingThread(
          const starting = getThread(tx, args.thread.id);
          if (starting === null) throw new PendingThreadAdmissionLost();
          const { messageSequence } = requestThreadProvision(deps, {
@@ -3128,9 +3133,9 @@ index 2baab15e7c..7ba1fa963a 100644
          });
          return { messageSequence, startingThread: starting };
        },
-@@ -982,6 +1094,13 @@ async function admitPendingThread(
+@@ -1011,6 +1120,13 @@ async function admitPendingThread(
    return {
-     claimedRow,
+     claimedRows,
      messageSequence,
 +    execution,
 +    input: args.payload.input,
@@ -3142,23 +3147,13 @@ index 2baab15e7c..7ba1fa963a 100644
      startingThread,
    };
  }
-@@ -991,6 +1110,7 @@ async function launchAdmittedThread(
-   admission: PendingThreadAdmission,
- ): Promise<void> {
-   const { claimedRow, startingThread } = admission;
-+
-   if (claimedRow !== null) {
-     settleQueueRowDispatched({ row: claimedRow });
-   }
-@@ -1026,6 +1146,7 @@ function resolveExecutionIntoPayload(
+@@ -1074,11 +1190,13 @@ export function assertThreadCanCompact(
  export async function compactThreadContext(
    deps: LoggedPendingInteractionWorkSessionDeps,
    thread: Thread,
 +  p6rAuthors?: P6rMessageAuthors,
  ): Promise<void> {
-   ensureThreadIsWritable(thread);
-   if (!deps.providerRegistry.supportsManualCompaction(thread.providerId)) {
-@@ -1046,6 +1167,7 @@ export async function compactThreadContext(
+   assertThreadCanCompact(deps, thread);
    const environment = await requireThreadCommandEnvironment(deps, { thread });
    await attemptDispatch(deps, {
      thread,
@@ -3167,7 +3162,7 @@ index 2baab15e7c..7ba1fa963a 100644
        input: createStandaloneBuiltinCompactCommandInput(),
        mode: "start",
 diff --git a/apps/server/src/services/threads/queue-waits.ts b/apps/server/src/services/threads/queue-waits.ts
-index 888e7733fc..816fac0465 100644
+index 3746276b77..b2e10750fb 100644
 --- a/apps/server/src/services/threads/queue-waits.ts
 +++ b/apps/server/src/services/threads/queue-waits.ts
 @@ -7,6 +7,7 @@ import {
@@ -3178,7 +3173,7 @@ index 888e7733fc..816fac0465 100644
    type QueuedThreadMessageRow,
  } from "@bb/db";
  import type {
-@@ -98,6 +99,10 @@ export interface RecordQueuedMessageWaitArgs {
+@@ -101,6 +102,10 @@ export interface RecordQueuedMessageWaitArgs {
     * send is queued for the first time.
     */
    claimed: readonly ClaimedQueuedThreadMessageRow[] | null;
@@ -3189,16 +3184,16 @@ index 888e7733fc..816fac0465 100644
  }
  
  /**
-@@ -142,6 +147,7 @@ export function recordQueuedMessageWait(
-           systemNotice: args.message.systemNotice,
-           deliveryMode: args.message.deliveryMode,
+@@ -148,6 +153,7 @@ export function recordQueuedMessageWait(
+           executionInputSources: args.message.executionInputSources,
+           compactFirst: args.message.compactFirst,
          });
 +        args.onCreateInTransaction?.({ queuedMessage: created, tx });
          return args.placement === "front"
            ? moveQueuedThreadMessageToFrontInTransaction(tx, created)
            : created;
 diff --git a/apps/server/src/services/threads/queued-messages.ts b/apps/server/src/services/threads/queued-messages.ts
-index 67cec80d8a..3b1dd051bd 100644
+index d387c35e1e..8b9801da5a 100644
 --- a/apps/server/src/services/threads/queued-messages.ts
 +++ b/apps/server/src/services/threads/queued-messages.ts
 @@ -1,3 +1,14 @@
@@ -3339,10 +3334,10 @@ index 67cec80d8a..3b1dd051bd 100644
    const inputGroups = queuedMessages.map(
      (queuedMessage) => queuedMessage.content,
    );
-@@ -492,7 +561,89 @@ async function sendClaimedQueuedMessageForThread(
-       ? sendModeForDeliveryMode(args.queuedMessages)
-       : args.mode;
-   const systemNotice = parseStoredQueuedThreadMessageSystemNotice(lead);
+@@ -495,7 +564,89 @@ async function sendClaimedQueuedMessageForThread(
+   const sendAts = queuedMessages.flatMap((row) =>
+     row.sendAt === null || row.waitingOn?.kind === "time" ? [] : [row.sendAt],
+   );
 +  const p6rReservations = args.queuedMessages.flatMap((queuedMessage, groupIndex) => {
 +    const reservation = p6rQueuedOperationReservation(deps.db, queuedMessage.id);
 +    return reservation === null ? [] : [{ groupIndex, queuedMessage, reservation }];
@@ -3429,7 +3424,7 @@ index 67cec80d8a..3b1dd051bd 100644
      thread: args.thread,
      payload: {
        ...(systemNotice === null
-@@ -525,6 +676,7 @@ async function sendClaimedQueuedMessageForThread(
+@@ -532,6 +683,7 @@ async function sendClaimedQueuedMessageForThread(
      originPluginId: lead.originPluginId,
      startedOnBehalfOf: storedQueuedThreadMessageRequestedBy(lead),
      trigger: "auto-dispatch",
@@ -3437,7 +3432,7 @@ index 67cec80d8a..3b1dd051bd 100644
    });
    if (
      args.sendNow &&
-@@ -618,14 +770,27 @@ async function sendClaimedQueuedMessageGroup(
+@@ -625,14 +777,27 @@ async function sendClaimedQueuedMessageGroup(
      return toThreadQueuedMessage(queuedMessages[0]!);
    }
    try {
@@ -3470,13 +3465,13 @@ index 67cec80d8a..3b1dd051bd 100644
      releaseQueuedMessageClaims(deps, queuedMessages);
      if (
 diff --git a/apps/server/src/services/threads/thread-create.ts b/apps/server/src/services/threads/thread-create.ts
-index 1255def9e6..42991d0ad8 100644
+index 24ffabd02e..fb61833103 100644
 --- a/apps/server/src/services/threads/thread-create.ts
 +++ b/apps/server/src/services/threads/thread-create.ts
-@@ -5,6 +5,13 @@ import {
-   assertEnvironmentPathAvailable,
- } from "../environments/path-admission.js";
- import { markThreadDeleted, getEnvironment, getThread } from "@bb/db";
+@@ -11,6 +11,13 @@ import {
+   listThreadIdsCopyingForkHistory,
+   markThreadDeleted,
+ } from "@bb/db";
 +import { captureP6rNativeAuthors } from "../p6r/native-authorship.js";
 +import type { P6rNativeAuthorship } from "../p6r/native-request.js";
 +import type {
@@ -3487,7 +3482,7 @@ index 1255def9e6..42991d0ad8 100644
  import {
    describeSessionOptionConflict,
    modelSessionOptionConflict,
-@@ -31,9 +38,10 @@ import {
+@@ -37,9 +44,10 @@ import {
  import { resolvePromptAttachmentReferences } from "../projects/attachments.js";
  import { projectCheckoutPathOnHost } from "../projects/project-workspace.js";
  import {
@@ -3499,7 +3494,7 @@ index 1255def9e6..42991d0ad8 100644
  import {
    attemptDispatch,
    hostIdForEnvironmentIntent,
-@@ -80,6 +88,9 @@ import {
+@@ -83,6 +91,9 @@ import {
  type ThreadCreateDeps = LoggedPendingInteractionWorkSessionDeps;
  
  interface CreateProvisioningThreadArgs {
@@ -3509,7 +3504,7 @@ index 1255def9e6..42991d0ad8 100644
    environmentId: string | null;
    defaultModel: string | null;
    fork: ThreadForkPoint | null;
-@@ -470,6 +481,9 @@ async function createPendingThreadAndAttemptFirstDispatch(
+@@ -473,6 +484,9 @@ async function createPendingThreadAndAttemptFirstDispatch(
      });
    }
    const startContext: PendingThreadStartContext = {
@@ -3519,7 +3514,7 @@ index 1255def9e6..42991d0ad8 100644
      environmentIntent: args.environmentIntent,
      fork: args.fork?.descriptor ?? null,
      ...(args.providerInput !== undefined
-@@ -527,6 +541,8 @@ async function createPendingThreadAndAttemptFirstDispatch(
+@@ -530,6 +544,8 @@ async function createPendingThreadAndAttemptFirstDispatch(
        executionPlanArgs,
      );
      await attemptDispatch(deps, {
@@ -3528,7 +3523,7 @@ index 1255def9e6..42991d0ad8 100644
        thread,
        payload: {
          input: args.request.input,
-@@ -604,6 +620,7 @@ export async function createThreadFromRequest(
+@@ -607,6 +623,7 @@ export async function createThreadFromRequest(
    options: {
      providerInput?: ThreadCreateServiceRequestInput["input"];
      forkSourceEnvironmentId?: string;
@@ -3536,7 +3531,7 @@ index 1255def9e6..42991d0ad8 100644
    } = {},
  ) {
    const project = requirePublicProjectForThreadCreate(
-@@ -627,9 +644,14 @@ export async function createThreadFromRequest(
+@@ -630,9 +647,14 @@ export async function createThreadFromRequest(
    }
    const pluginMetadata = resolveCreateThreadPluginMetadata(rawRequestInput);
    const requestInput = { ...rawRequestInput };
@@ -3554,7 +3549,7 @@ index 1255def9e6..42991d0ad8 100644
    assertProjectWorkspaceCompatibility(project, requestInput);
    const originKind = requestInput.originKind ?? null;
    const sourceThreadId =
-@@ -864,6 +886,8 @@ export async function createThreadFromRequest(
+@@ -870,6 +892,8 @@ export async function createThreadFromRequest(
    }
  
    const createArgs = {
@@ -3564,7 +3559,7 @@ index 1255def9e6..42991d0ad8 100644
      environmentIntent,
      defaultModel,
 diff --git a/apps/server/src/services/threads/thread-edit-message.ts b/apps/server/src/services/threads/thread-edit-message.ts
-index 3535154bfa..52954260b8 100644
+index 317f480670..bc13d706d1 100644
 --- a/apps/server/src/services/threads/thread-edit-message.ts
 +++ b/apps/server/src/services/threads/thread-edit-message.ts
 @@ -1,3 +1,5 @@
@@ -3573,7 +3568,7 @@ index 3535154bfa..52954260b8 100644
  import { createHash, randomUUID } from "node:crypto";
  import {
    deleteThreadEventSuffixInTransaction,
-@@ -74,6 +76,7 @@ type ThreadRewindPrepareCommand = Extract<
+@@ -77,6 +79,7 @@ type ThreadRewindPrepareCommand = Extract<
  
  interface EditableTurn {
    leadingAgentOnlyInput: PromptInput[];
@@ -3581,7 +3576,7 @@ index 3535154bfa..52954260b8 100644
    currentTurnId: string;
    oldMaxSequence: number;
    precedingProviderCheckpoint: string | null;
-@@ -286,6 +289,7 @@ function resolveEditableTurnCandidate(
+@@ -289,6 +292,7 @@ function resolveEditableTurnCandidate(
    }
    return {
      leadingAgentOnlyInput: getLeadingAgentOnlyInput(request.input),
@@ -3589,7 +3584,7 @@ index 3535154bfa..52954260b8 100644
      currentTurnId: accepted.turnId,
      oldMaxSequence,
      precedingProviderCheckpoint,
-@@ -417,6 +421,7 @@ export async function editThreadMessage(
+@@ -420,6 +424,7 @@ export async function editThreadMessage(
    deps: LoggedPendingInteractionWorkSessionDeps,
    args: {
      environment: Parameters<typeof requireReadyThreadEnvironment>[0];
@@ -3597,7 +3592,7 @@ index 3535154bfa..52954260b8 100644
      payload: EditMessageRequest;
      thread: Thread;
    },
-@@ -564,6 +569,8 @@ export async function editThreadMessage(
+@@ -567,6 +572,8 @@ export async function editThreadMessage(
    try {
      await attemptDispatch(deps, {
        thread: editableThread,
@@ -5274,10 +5269,10 @@ index d68dd99d15..9658df8e8f 100644
      reasoningLevel: row.reasoningLevel,
      permissionMode: row.permissionMode,
 diff --git a/apps/server/src/services/threads/thread-runtime-display.ts b/apps/server/src/services/threads/thread-runtime-display.ts
-index 632bcc7fe3..d2b5e48ea9 100644
+index 2985f18202..2676cd3ca5 100644
 --- a/apps/server/src/services/threads/thread-runtime-display.ts
 +++ b/apps/server/src/services/threads/thread-runtime-display.ts
-@@ -4,6 +4,7 @@ import {
+@@ -5,6 +5,7 @@ import {
    listActiveBackgroundTaskCountsByThreadIds,
    listLatestClosedSessionsForHosts,
    listLatestThreadStateEventRowsByThreadIds,
@@ -5285,7 +5280,7 @@ index 632bcc7fe3..d2b5e48ea9 100644
    type DbConnection,
    type HostDaemonSessionRow,
    type StoredEventRow,
-@@ -89,6 +90,7 @@ interface ToThreadListEntryResponseFromLatestSessionArgs {
+@@ -93,6 +94,7 @@ interface ToThreadListEntryResponseFromLatestSessionArgs {
    latestClosedSession: HostDaemonSessionRow | null;
    now?: number;
    queuedWork: ThreadQueuedWork;
@@ -5293,7 +5288,7 @@ index 632bcc7fe3..d2b5e48ea9 100644
    thread: ThreadWithPendingInteractionState;
  }
  
-@@ -545,6 +547,10 @@ export function toThreadListEntryResponses(
+@@ -563,6 +565,10 @@ export function toThreadListEntryResponses(
      deps,
      args.threads,
    );
@@ -5304,7 +5299,7 @@ index 632bcc7fe3..d2b5e48ea9 100644
    return args.threads.map((thread) => {
      const entry = toThreadListEntryResponseFromLatestSession({
        activity: activityByThreadId.get(thread.id) ?? EMPTY_THREAD_ACTIVITY,
-@@ -557,6 +563,13 @@ export function toThreadListEntryResponses(
+@@ -575,6 +581,13 @@ export function toThreadListEntryResponses(
            ? null
            : (latestClosedSessionByHostId.get(thread.environmentHostId) ?? null),
        now: args.now,
@@ -5318,16 +5313,16 @@ index 632bcc7fe3..d2b5e48ea9 100644
        thread,
      });
      return thread.environmentHostId === null &&
-@@ -589,6 +602,7 @@ function toThreadListEntryResponseFromLatestSession(
+@@ -610,6 +623,7 @@ function toThreadListEntryResponseFromLatestSession(
        isWorktree: args.thread.environmentIsWorktree,
      }),
      hasPendingInteraction: args.thread.hasPendingInteraction,
 +    p6rParticipants: args.p6rParticipants,
      runtime: resolveThreadRuntimeStateFromLatestSession({
        environmentHostId: args.thread.environmentHostId,
-       hostConnected: args.hostConnected,
+       failure: args.thread.failureKind,
 diff --git a/apps/server/src/services/threads/thread-send-request.ts b/apps/server/src/services/threads/thread-send-request.ts
-index 3ac28da01c..3077181b63 100644
+index 0530e2de06..5a1645e2ef 100644
 --- a/apps/server/src/services/threads/thread-send-request.ts
 +++ b/apps/server/src/services/threads/thread-send-request.ts
 @@ -3,6 +3,8 @@ import {
@@ -5347,7 +5342,7 @@ index 3ac28da01c..3077181b63 100644
    payload: SendMessageRequest;
    thread: Thread;
  }
-@@ -75,6 +78,7 @@ export async function acceptThreadSendRequest(
+@@ -76,6 +79,7 @@ export async function acceptThreadSendRequest(
      { threadId: args.thread.id },
      () =>
        attemptDispatch(deps, {
@@ -5356,7 +5351,7 @@ index 3ac28da01c..3077181b63 100644
          payload,
          source: { kind: "inline" },
 diff --git a/apps/server/src/services/threads/thread-send.ts b/apps/server/src/services/threads/thread-send.ts
-index dcda681070..336351cb2a 100644
+index 8753612746..324dd58fa6 100644
 --- a/apps/server/src/services/threads/thread-send.ts
 +++ b/apps/server/src/services/threads/thread-send.ts
 @@ -1,3 +1,13 @@
@@ -5440,7 +5435,7 @@ index dcda681070..336351cb2a 100644
    /** Retry provenance; absent for an original dispatch. */
    retryOf?: TurnRequestRetryMarker;
    beforeAppendInTransaction?: SendThreadMessageTransactionPreflight;
-@@ -358,46 +387,24 @@ export function formatAgentThreadInput(
+@@ -359,46 +388,24 @@ export function formatAgentThreadInput(
    });
  }
  
@@ -5500,7 +5495,7 @@ index dcda681070..336351cb2a 100644
  export function captureUserMessageSentTelemetry(
    deps: Pick<LoggedPendingInteractionWorkSessionDeps, "config" | "telemetry">,
    args: {
-@@ -419,6 +426,10 @@ export function captureUserMessageSentTelemetry(
+@@ -420,6 +427,10 @@ export function captureUserMessageSentTelemetry(
  }
  
  function appendAndQueueSendThreadMessageInTransaction({
@@ -5511,7 +5506,7 @@ index dcda681070..336351cb2a 100644
    retryOf,
    beforeAppendInTransaction,
    db,
-@@ -449,6 +460,9 @@ function appendAndQueueSendThreadMessageInTransaction({
+@@ -450,6 +461,9 @@ function appendAndQueueSendThreadMessageInTransaction({
              type: "client/turn/requested",
              ...(retryOf !== undefined ? { retryOf } : {}),
              input,
@@ -5521,7 +5516,7 @@ index dcda681070..336351cb2a 100644
              ...(inputGroups !== undefined ? { inputGroups } : {}),
              execution,
              initiator,
-@@ -466,6 +480,11 @@ function appendAndQueueSendThreadMessageInTransaction({
+@@ -467,6 +481,11 @@ function appendAndQueueSendThreadMessageInTransaction({
              requestId,
            },
          );
@@ -5533,7 +5528,7 @@ index dcda681070..336351cb2a 100644
        recordAcceptedPromptHistoryEntry(
          { db: tx },
          {
-@@ -548,6 +567,14 @@ async function sendThreadMessageWithoutContextClear(
+@@ -549,6 +568,14 @@ async function sendThreadMessageWithoutContextClear(
    if (args.trigger === "user") {
      ensureThreadIsNotAwaitingUserInteraction(deps, thread.id);
    }
@@ -5548,7 +5543,7 @@ index dcda681070..336351cb2a 100644
    const mode = resolveSendMode(thread, payload.mode);
    ensureRuntimeCanAcceptActiveSend(deps, args);
    if (mode === "start") {
-@@ -576,14 +603,31 @@ async function sendThreadMessageWithoutContextClear(
+@@ -577,14 +604,31 @@ async function sendThreadMessageWithoutContextClear(
              senderThreadId,
            })
          : payload.input;
@@ -5588,7 +5583,7 @@ index dcda681070..336351cb2a 100644
    ({ input, inputGroups } = prependDeferredFirstTurnContext(
      { input, ...(inputGroups !== undefined ? { inputGroups } : {}) },
      deferredFirstTurnContext,
-@@ -599,6 +643,17 @@ async function sendThreadMessageWithoutContextClear(
+@@ -600,6 +644,17 @@ async function sendThreadMessageWithoutContextClear(
        });
      }
    };
@@ -5606,7 +5601,7 @@ index dcda681070..336351cb2a 100644
    const resolvedInput = await resolvePromptAttachmentReferences({
      db: deps.db,
      dataDir: deps.config.dataDir,
-@@ -666,7 +721,11 @@ async function sendThreadMessageWithoutContextClear(
+@@ -667,7 +722,11 @@ async function sendThreadMessageWithoutContextClear(
    });
  
    const reprovisionDispatch = await dispatchTurnDuringReprovision({
@@ -5618,7 +5613,7 @@ index dcda681070..336351cb2a 100644
      deps,
      environment,
      execution,
-@@ -719,8 +778,7 @@ async function sendThreadMessageWithoutContextClear(
+@@ -720,8 +779,7 @@ async function sendThreadMessageWithoutContextClear(
    if (mode === "start") {
      const commandArgs = {
        thread,
@@ -5628,7 +5623,7 @@ index dcda681070..336351cb2a 100644
        requestId,
        execution,
        permissionEscalation,
-@@ -756,6 +814,10 @@ async function sendThreadMessageWithoutContextClear(
+@@ -757,6 +815,10 @@ async function sendThreadMessageWithoutContextClear(
              !hasCommandMention(input),
          });
      const queuedRequest = appendAndQueueSendThreadMessageInTransaction({
@@ -5639,7 +5634,7 @@ index dcda681070..336351cb2a 100644
        ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
        beforeAppendInTransaction: ({ tx }) => {
          beforeAppendInTransaction({ tx });
-@@ -823,8 +885,7 @@ async function sendThreadMessageWithoutContextClear(
+@@ -824,8 +886,7 @@ async function sendThreadMessageWithoutContextClear(
    });
    const preparedCommand = await prepareTurnSubmitCommandPayload(deps, {
      thread,
@@ -5649,7 +5644,7 @@ index dcda681070..336351cb2a 100644
      execution,
      permissionEscalation,
      target: {
-@@ -843,6 +904,10 @@ async function sendThreadMessageWithoutContextClear(
+@@ -844,6 +905,10 @@ async function sendThreadMessageWithoutContextClear(
      requestId,
    });
    const queuedRequest = appendAndQueueSendThreadMessageInTransaction({
@@ -12117,18 +12112,18 @@ index 0000000000..d9e1a79e24
 +  });
 +});
 diff --git a/apps/server/test/services/threads/thread-runtime-display.test.ts b/apps/server/test/services/threads/thread-runtime-display.test.ts
-index bfe3e061c6..220cf5b2d3 100644
+index 08b25b7364..4bd3a4555d 100644
 --- a/apps/server/test/services/threads/thread-runtime-display.test.ts
 +++ b/apps/server/test/services/threads/thread-runtime-display.test.ts
-@@ -13,6 +13,7 @@ import {
+@@ -15,6 +15,7 @@ import {
    listThreadsWithPendingInteractionState,
    noopNotifier,
    openSession,
 +  replaceCoreParticipantProfiles,
    setQueuedThreadMessageFailureReason,
    upsertHost,
-   type DbConnection,
-@@ -226,6 +227,7 @@ function createThreadListEntry(
+   updateThread,
+@@ -232,6 +233,7 @@ function createThreadListEntry(
  ): ThreadWithPendingInteractionState {
    return {
      ...args.thread,
@@ -12136,7 +12131,7 @@ index bfe3e061c6..220cf5b2d3 100644
      modelOverride: null,
      reasoningLevelOverride: null,
      storageDeletedAt: null,
-@@ -511,6 +513,49 @@ describe("thread runtime display", () => {
+@@ -625,6 +627,49 @@ describe("thread runtime display", () => {
      ] satisfies ThreadRuntimeState[]);
    });
  
