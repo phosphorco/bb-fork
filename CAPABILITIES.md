@@ -195,7 +195,8 @@ These identify relevant checks; listing them does not assert that they passed fo
 ### Known limitations
 
 - Build and controlled tests do not substitute for deployed workflow verification.
-- bb-machine requires reviewed offline removal of four exact retired receipts after proof of its installed native prefix. Full-target converter input is invalid until the pending native tail is applied; retained-state rehearsal is a separate delivery gate.
+- bb-machine requires independently qualified removal of four exact retired receipts while preserving its installed native prefix and all retained branch identities. The selected deployment route preserves raw main/WAL/SHM together, restores one private clone and uses the separately reviewed single-copy instrument; real retained-state rehearsal is a separate delivery gate. The optional compressed-standalone converter extension is not selected.
+- The retained P6R sidecar schema, __p6r_migrations runner and transactional store remain server-owned on the BB SQLite connection, covering contributions, attempts, operation receipts, queued dispatch and participant watermarks. Native SQL ownership/query-cost enforcement does not cover those retained server modules; moving that subsystem is deferred, with no guard exception.
 
 ### Retirement condition
 
@@ -962,6 +963,7 @@ These identify relevant checks; listing them does not assert that they passed fo
 ### Known limitations
 
 - Build and controlled tests do not substitute for deployed workflow verification.
+- Required external-pool routing currently covers Claude and Codex. Native ACP providers, including newly available acp-antigravity and acp-fx, can use their own accounts when installed and enabled. A deployment claiming all admitted company inference uses the required pool must disable unsupported providers through native provider settings and verify the selected cohort; this refresh adds no arbitrary provider-ID core guard or relay implementation. Source evidence does not establish live routing acceptance.
 
 ### Retirement condition
 
@@ -1616,13 +1618,13 @@ The selected native server, CLI, daemon and SDK must build as one cohort and ret
 
 These identify relevant checks; listing them does not assert that they passed for a deployment.
 
-- Current cohort: full typecheck122/122, production build65/65 and lint61/61 pass. Full suite and baselined exception receipts are recorded in DOWNSTREAM.md; source checks do not establish live acceptance.
+- Current exact runtime tree: typecheck122/122, production build65/65, lint61/61 and events query-cost harness pass. Final full suite121/124 tasks with five rigorously classified assertions across three packages; exact receipts and limitations in DOWNSTREAM.md. Source checks do not establish live acceptance.
 
 ### Known limitations
 
 - Build and controlled tests do not substitute for deployed workflow verification.
 - Historical qualification counts predate upstream9fc30ffb. Current exact-cohort checks are recorded in DOWNSTREAM.md and delivery evidence; clean replay alone is not behavioral or installed-state proof.
-- Native SQL ownership guard remains red for107 retained server/P6R SQL sites. The byte-identical guard reports336 sites on the exact old selected tree; normalized target path/method footprint adds none. No guard exception or weakened expectation is installed.
+- Native SQL ownership guard remains red for107 retained occurrences across server.ts(3), participant-projection.ts(11), sidecar-migrate.ts(1), sidecar-schema.ts(1), sidecar-store.ts(88) and thread-facet-query.ts(3). Exact native instrument SHA256600133bc6f3f1634bde2c4189f9206399cb07775c8acdc16556b9ac279b7fa20 reports336 on old selected tree31bd31c6872bed7229844b02b14ac1da58e8ac9b. All107 target call/import/property expressions match old expressions by source path and token sequence/multiplicity, ignoring only trivia/optional trailing commas. No new outside-owner SQL query, guard exception or weakened expectation is installed; the new original-request lookup is DB-owned and query-cost-qualified.
 
 ### Retirement condition
 

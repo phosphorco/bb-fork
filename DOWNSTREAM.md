@@ -143,3 +143,46 @@ The SDK archive is `get-bb-plugin-sdk-0.6.207+phosphor.9fc30ffb.upgrade1.tgz`,
 SHA256 `6e8967320da1bb07227e78c4059fac3ef41c7b9960d555caa1c3e077cf4ffb0e`.
 Native compatibility stays0.6.207; SemVer build metadata identifies the fork.
 Publication and direct-plugin adoption are separate receipts.
+
+
+The final repaired-tree full suite ran `turbo run test --continue --concurrency=1`
+with normal warm cache access and a child environment stripped of runtime BB
+configuration and real provider credentials: 121/124 tasks passed (113 cached),
+with five assertions failing across three packages. The remaining failures are
+one native Electron prebuild fixture, three native command-discovery fixtures,
+and the retained SQL ownership guard described above. Exact native baselines
+reproduce the Electron/discovery failures; the identical SQL guard observes
+336 occurrences on the old selected overlay and107 on this target. All107
+remaining query/import expressions match the old source by path, token content
+and multiplicity, ignoring only trivia and optional trailing commas. The full
+per-occurrence capability/source-binding proof is retained in the delivery's
+`sql-owner-capability-proof.json`; the unchanged guard SHA256 is
+`600133bc6f3f1634bde2c4189f9206399cb07775c8acdc16556b9ac279b7fa20`.
+
+The retained P6R sidecar schema, migration runner and store remain server-owned
+on the BB SQLite connection, including `__p6r_migrations`, contributions,
+attempt/input lineage, operation receipts, queued dispatch and participant
+watermarks. Native DB data-module cost/plan enforcement does not cover that
+server subsystem. No ownership exception or guard relaxation is installed.
+The new earliest-original-request lookup is DB-owned and its present/missing
+query-cost cases pass. An earlier restricted broad run exposed cache-write
+errors and timing failures; no source changed between it and the final run.
+The affected integration files pass25/25 in isolation on both this target and
+unpatched9fc30ffb, with the same one-worker command. Classification7/7 and
+workflow4/4 also pass independently. These observations do not establish a
+specific cause for the earlier timing failures.
+
+Required external-pool routing currently covers Claude/Codex only. Unsupported
+native ACP providers, including new `acp-antigravity` and `acp-fx`, can use their
+own accounts when installed/enabled. A selected deployment claiming all admitted
+company inference uses the pool must apply native provider-disable settings
+and verify its cohort. This refresh adds no arbitrary provider-ID core guard or
+new relay feature; live routing acceptance remains a deployment obligation.
+
+The operative retained-state route preserves a coherent raw main/WAL/SHM archive
+and qualifies one restored clone through the separately reviewed single-copy
+instrument. The optional compressed-standalone converter extension was omitted
+from selected source; its developed diff/refusal proof is retained in delivery
+evidence. The original offline operator converter remains byte-identical to the
+previous fork source. No checkpoint assumption, runtime bridge or live converter
+use is introduced.

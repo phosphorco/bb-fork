@@ -88,31 +88,3 @@ their dedicated notes/candidate verification script. Its
 `__archived/01aff-overlay/patches/` contains 0046, 0047, 0073, 0074, 0078 and 0083.
 Mixed historical manifests stay byte-for-byte in the fork, with relocation
 provenance maintained by the steward. Nothing from those archives is selected.
-
-## Compressed offline preparation
-
-For a capacity-limited host, the converter accepts an immutable compressed
-SQLite snapshot with `--zstd-source` and creates exactly one new uncompressed
-output. This is operator preparation only; it never modifies the compressed
-preimage, a live database, or an existing destination. The reviewed manifest must
-add `source_sha256` (SHA256 of the compressed archive) and `expected_ledger`
-(the complete exact array of `{ "hash": ..., "created_at": ... }` tuples).
-After restoring the archive, it compares the complete ledger under
-`BEGIN IMMEDIATE`, verifies selected receipt coverage and removes only the exact
-reviewed retired tuples. Any failure removes only its newly created output.
-
-```sh
-python3 scripts/convert-offline-migration-ledger.py --zstd-source \
-  /offline/held-snapshot.db.zst /offline/new-rehearsal.db \
-  /offline/reviewed-manifest.json /offline/qualified-prefix-drizzle
-```
-
-The migrations directory still requires every selected receipt to be present.
-A host with a pending native tail needs a separately reviewed qualification
-journal containing its exact applied native prefix and downstream identities,
-plus unchanged SQL bytes. Record every excluded pending migration and compare
-its identity to the complete locked source. This does not infer missing schema
-or authorize skipping a migration. Run the full locked migrator on the new copy,
-verify the pending native tail exactly once, rerun as a no-op, compare retained
-history/attribution/receipts and integrity, and qualify matching-code/state recovery
-before any separately coordinated activation.
