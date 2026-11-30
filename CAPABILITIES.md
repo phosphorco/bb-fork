@@ -5,7 +5,7 @@
 This is the selected source delta: **8 capabilities / 9 patches**. It is not a deployment or live-test receipt.
 
 - Reviewed upstream: `9fc30ffb5112f00391a135bcede4328c57596c76`
-- Reviewed result tree: `73eeefc10df13565184ce60ef8244f7fba0f5067`
+- Reviewed result tree: `703cbf858532a046c86ac11675e644b1d06f7194`
 
 The checker enforces explicit source coverage and review freshness. Each capability digest binds its primary patches and all selected patches touching the same source files, requiring shared-source dependency review. Human review establishes whether explanations and state/API identities are semantically complete. Historical notes remain in [DOWNSTREAM.md](DOWNSTREAM.md).
 
@@ -205,7 +205,7 @@ Remove bridge logic only when no supported retained database has its exact histo
 
 - [0001-retained-state-and-migrations.patch](patches/0001-retained-state-and-migrations.patch)
 
-Reviewed source digest: `98edce189f6f84f4ed4a825af6fb54394df6394f5f8d91e9f26a3622a231e4b7`
+Reviewed source digest: `d1d717d8f1761372b25e9497676497ba99e26e0fa95df0f0250fae13f96479e2`
 
 </details>
 
@@ -406,7 +406,7 @@ These identify relevant checks; listing them does not assert that they passed fo
 ### Known limitations
 
 - Cold or failed identity reads omit optimistic attribution until confirmation; existing queued-message DTOs do not expose original-author snapshots. This changes presentation only, with no new access or impersonation capability.
-- Original-request retry attribution uses current stored head as its native lookup upper bound because retry markers have no original acceptance sequence; acceptance-specific scan bounds are retained for native timeline reads.
+- Original-request retry attribution preserves the earliest matching request event, including absent legacy authors/editors/targets. Matching request IDs are stored in JSON, so this retained lookup can scan request history; native timeline reads retain their acceptance-specific bound.
 
 ### Retirement condition
 
@@ -417,7 +417,7 @@ Retire custom authorship plumbing when upstream exposes equivalent provenance an
 - [0002-trusted-authorship-and-dispatch.patch](patches/0002-trusted-authorship-and-dispatch.patch)
 - [0009-optimistic-message-authorship.patch](patches/0009-optimistic-message-authorship.patch)
 
-Reviewed source digest: `2c9be2f752af45a2799cefbc247c3ae7d21b78a58a7ac341ad377ef3f048429f`
+Reviewed source digest: `d59542b55c056178b032e6a5cbdc93621fdb635547d03a1785e8098a20d2ba73`
 
 </details>
 
@@ -648,7 +648,7 @@ Retire individual seams as equivalent native SDK contracts become available.
 
 - [0003-shared-plugin-contracts.patch](patches/0003-shared-plugin-contracts.patch)
 
-Reviewed source digest: `d0d6f844b2f08f14043501ee6e5f13472f2e04b897d75bda6f2eefb70a3a781d`
+Reviewed source digest: `3d64a289a20092e2aafd713400ee67230701f235be63abdaedba0de3240ec2e5`
 
 </details>
 
@@ -971,7 +971,7 @@ Retire relay patches only when native provider configuration enforces the same d
 
 - [0004-inference-relay-and-provider-evidence.patch](patches/0004-inference-relay-and-provider-evidence.patch)
 
-Reviewed source digest: `d6eb6fdf53a154c653cb71497074fa2b585c486827498990cb36cd7d2cace469`
+Reviewed source digest: `682411acd88084513ad4ba49c68c5093e0f93bd80f0b507d231acf4d8f07ac1c`
 
 </details>
 
@@ -1115,7 +1115,7 @@ Retire individual UI seams when native SDK surfaces supply the same information.
 
 - [0005-team-navigation-and-diagnostics.patch](patches/0005-team-navigation-and-diagnostics.patch)
 
-Reviewed source digest: `800f61eede32bab629827682bd1ed68923979bc0c5f87a577ea6ef5fad234dec`
+Reviewed source digest: `13c9062478abca6a89f087ccb92cd08d75dbfc94bbc2c7b3416e1f530626d2ff`
 
 </details>
 
@@ -1314,7 +1314,7 @@ Retire the compression option correction when upstream supplies equivalent small
 
 - [0006-service-lifecycle-and-transport.patch](patches/0006-service-lifecycle-and-transport.patch)
 
-Reviewed source digest: `98edce189f6f84f4ed4a825af6fb54394df6394f5f8d91e9f26a3622a231e4b7`
+Reviewed source digest: `d1d717d8f1761372b25e9497676497ba99e26e0fa95df0f0250fae13f96479e2`
 
 </details>
 
@@ -1332,6 +1332,13 @@ The selected native server, CLI, daemon and SDK must build as one cohort and ret
 ### Responsibility
 
 - Workspace build owns artifacts and dependency locks; test fixtures follow current native contracts.
+
+### Database model
+
+- **getP6rOriginalClientTurnRequestRow owns the retained earliest original-request lookup for retry attribution and mention targets. Reads existing events(thread_id,type,sequence,data), using the existing events_thread_type_sequence_idx; no schema/index/receipt changes.**
+  - Why: Keep SQL ownership in the DB module and preserve old earliest-match lineage when upstream changes its separate native timeline helper to latest-before-acceptance. No new migration, public SDK contract or retry policy.
+  - State/API identities: `getP6rOriginalClientTurnRequestRow`, `events.thread_id`, `events.type`, `events.sequence`, `events.data`, `events_thread_type_sequence_idx`
+  - Source: `packages/db/src/data/events.ts`
 
 ### Core SDK and APIs
 
@@ -1589,8 +1596,8 @@ The selected native server, CLI, daemon and SDK must build as one cohort and ret
 - **Retain the explicit HostDaemonContributedEnvEntry import on the native shell-environment resolver interface.**
   - Why: Credential provenance stays explicit while native per-thread sandbox roots remain authoritative.
   - Source: `apps/host-daemon/src/runtime-manager.ts`
-- **Retry authorship and mention-target reads supply the native request-key sequence bound using the current stored thread head plus one.**
-  - Why: The native retry marker retains only original request ID and attempt. Preserve the existing immutable request lookup semantics; native timeline lookups use their more specific acceptance sequence. No scan-bound equivalence is claimed for this downstream retry path.
+- **Retry authorship and mention-target reads use the DB-owned getP6rOriginalClientTurnRequestRow query: same thread and request ID, earliest sequence, one row.**
+  - Why: The old native helper returned ascending matches and downstream chose the first. The new native helper returns the latest acceptance-bounded match; a fabricated head bound changed repeated-ID lineage. Preserve earliest authors, editors and mention targets, including legacy absence, without changing native timeline lookups.
   - Source: `apps/server/src/services/p6r/native-authorship.ts`, `apps/server/src/services/p6r/participant-projection.ts`
 - **Use native getThreadLocationPath, plugin-owned logging and the current row-aware failure classifier while preserving provider-generation publication and facet revocation.**
   - Why: Adopt native plugin lifecycle/error ownership without introducing a second SDK caller or discarding identity/facet lifetimes.
@@ -1601,6 +1608,9 @@ The selected native server, CLI, daemon and SDK must build as one cohort and ret
 - **Adopt native batch queue consumption, attribute synthetic compact-first work to the actual requesting row, and connect the existing test-only committed-request-before-command cutpoint to native atomic admission.**
   - Why: Per-group author arrays cannot be attached unchanged to a singleton compaction command. The private testFaultBarrierQueuedMessageIds field supplies only queue IDs to the existing environment-armed test barrier; no public SDK/protocol field or ordinary runtime hold is added.
   - Source: `apps/server/src/services/threads/dispatch-attempt.ts`, `apps/server/src/services/threads/thread-send.ts`
+- **Migrated-SQLite regression covers repeated request IDs, earliest legacy attribution absence, missing requests and foreign-thread isolation; present/missing query-cost cases document inherited JSON history growth.**
+  - Why: An earliest request must never borrow later authors, editors or mention targets. The same fixture fails before the repair and passes after; native acceptance-bounded semantics remain unchanged.
+  - Source: `apps/server/test/services/p6r/retry-attribution.p6r.test.ts`, `packages/db/scripts/query-costs/events-cases.ts`
 
 ### Verification references
 
@@ -1622,7 +1632,7 @@ Reevaluate every integration adjustment on the next upstream upgrade rather than
 
 - [0007-integration-and-verification.patch](patches/0007-integration-and-verification.patch)
 
-Reviewed source digest: `38a55c120d218174194579d3882219ad6b2308a96089f9bc5eab56343731fe2c`
+Reviewed source digest: `7058e0a8bc8650d036d42688371b97f7983a3ad498979847d0211e29d8077c3e`
 
 </details>
 
@@ -1664,6 +1674,6 @@ Retire this wording patch when native guide configuration supports the same text
 
 - [0008-prompt-wording.patch](patches/0008-prompt-wording.patch)
 
-Reviewed source digest: `a54dd57d324e88df119f5fb4109355ea7d33ccfa0aec4480184f17100928f445`
+Reviewed source digest: `adc9a29eacfaa1ecaf6a05710de32c2b47409f612bad2f4aee9b2cb0d62e9452`
 
 </details>

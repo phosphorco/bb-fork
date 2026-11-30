@@ -1,4 +1,4 @@
-From acd0fb1e379200a660e00f59a80a1dd998042bfb Mon Sep 17 00:00:00 2001
+From d31d120234605b2cca017b8f6f29e5e3c642586a Mon Sep 17 00:00:00 2001
 From: Cole Lawrence <cole@colelawrence.com>
 Date: Fri, 13 Nov 2026 20:23:59 -0300
 Subject: [PATCH] Integration and verification
@@ -474,43 +474,44 @@ index 7dc4a324cb..c7a30f7bd0 100644
      }
    }
 diff --git a/apps/server/src/services/p6r/native-authorship.ts b/apps/server/src/services/p6r/native-authorship.ts
-index 9d9e3295af..a62057545f 100644
+index 9d9e3295af..a571baca35 100644
 --- a/apps/server/src/services/p6r/native-authorship.ts
 +++ b/apps/server/src/services/p6r/native-authorship.ts
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,5 @@
  import {
-   listStoredClientTurnRequestRowsByKeys,
-+  getLatestThreadSequence,
+-  listStoredClientTurnRequestRowsByKeys,
++  getP6rOriginalClientTurnRequestRow,
    type DbQueryConnection,
  } from "@bb/db";
  import {
-@@ -35,7 +36,13 @@ export function readP6rNativeAttribution(
+@@ -34,10 +34,11 @@ export function readP6rNativeAttribution(
+       editors: P6rMessageEditors | undefined;
      }
    | undefined {
-   const row = listStoredClientTurnRequestRowsByKeys(db, {
+-  const row = listStoredClientTurnRequestRowsByKeys(db, {
 -    keys: [{ threadId, requestId: clientTurnRequestIdSchema.parse(requestId) }],
-+    keys: [
-+      {
-+        threadId,
-+        requestId: clientTurnRequestIdSchema.parse(requestId),
-+        acceptedSequence: getLatestThreadSequence(db, { threadId }) + 1,
-+      },
-+    ],
-   })[0];
-   if (row === undefined) return undefined;
+-  })[0];
+-  if (row === undefined) return undefined;
++  const row = getP6rOriginalClientTurnRequestRow(db, {
++    threadId,
++    requestId: clientTurnRequestIdSchema.parse(requestId),
++  });
++  if (row === null) return undefined;
    const request = turnRequestEventDataSchema.parse(JSON.parse(row.data));
+   return { authors: request.p6rAuthors, editors: request.p6rEditors };
+ }
 diff --git a/apps/server/src/services/p6r/participant-projection.ts b/apps/server/src/services/p6r/participant-projection.ts
-index 4f4349efcd..303ef58283 100644
+index 4f4349efcd..7783057e31 100644
 --- a/apps/server/src/services/p6r/participant-projection.ts
 +++ b/apps/server/src/services/p6r/participant-projection.ts
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,5 @@
  import {
-   listStoredClientTurnRequestRowsByKeys,
-+  getLatestThreadSequence,
+-  listStoredClientTurnRequestRowsByKeys,
++  getP6rOriginalClientTurnRequestRow,
    events,
    replaceCoreParticipantProfilesInTransaction,
    type DbQueryConnection,
-@@ -108,7 +109,10 @@ export function writeP6rParticipantWatermarkInTransaction(
+@@ -108,7 +108,10 @@ export function writeP6rParticipantWatermarkInTransaction(
    const values = { ...watermark, updatedAt: Date.now() };
    db.insert(p6rParticipantWatermarks)
      .values({ threadId, ...values })
@@ -522,22 +523,23 @@ index 4f4349efcd..303ef58283 100644
      .run();
  }
  
-@@ -119,7 +123,13 @@ export function readP6rMentionTargetsForRequest(
+@@ -118,10 +121,11 @@ export function readP6rMentionTargetsForRequest(
+   threadId: string,
    requestId: string,
  ): P6rMentionTarget[] {
-   const row = listStoredClientTurnRequestRowsByKeys(db, {
+-  const row = listStoredClientTurnRequestRowsByKeys(db, {
 -    keys: [{ threadId, requestId: clientTurnRequestIdSchema.parse(requestId) }],
-+    keys: [
-+      {
-+        threadId,
-+        requestId: clientTurnRequestIdSchema.parse(requestId),
-+        acceptedSequence: getLatestThreadSequence(db, { threadId }) + 1,
-+      },
-+    ],
-   })[0];
-   if (row === undefined) {
+-  })[0];
+-  if (row === undefined) {
++  const row = getP6rOriginalClientTurnRequestRow(db, {
++    threadId,
++    requestId: clientTurnRequestIdSchema.parse(requestId),
++  });
++  if (row === null) {
      throw new Error("Original mention request is unavailable");
-@@ -280,7 +290,9 @@ export function projectP6rParticipantsInTransaction(
+   }
+   const value = JSON.parse(row.data).p6rMentionedTargets;
+@@ -280,7 +284,9 @@ export function projectP6rParticipantsInTransaction(
        left.p6rPrincipalKey.localeCompare(right.p6rPrincipalKey),
      ),
    });
@@ -3562,6 +3564,156 @@ index 77d189053d..47d0b3028c 100644
    });
  
    it("persists a real thread send across an offline ACP provider boundary", async () => {
+diff --git a/apps/server/test/services/p6r/retry-attribution.p6r.test.ts b/apps/server/test/services/p6r/retry-attribution.p6r.test.ts
+new file mode 100644
+index 0000000000..cb4d52f3f0
+--- /dev/null
++++ b/apps/server/test/services/p6r/retry-attribution.p6r.test.ts
+@@ -0,0 +1,144 @@
++import { describe, expect, it } from "vitest";
++import {
++  createProject,
++  createThread,
++  insertEvents,
++  noopNotifier,
++  upsertHost,
++} from "@bb/db";
++import { createMigratedConnection } from "@bb/db/testing";
++import {
++  threadScope,
++  turnRequestEventDataSchema,
++  type P6rMessageAuthor,
++} from "@bb/domain";
++import { readP6rNativeAttribution } from "../../../src/services/p6r/native-authorship.js";
++import { readP6rMentionTargetsForRequest } from "../../../src/services/p6r/participant-projection.js";
++
++const requestId = "creq_2222222222";
++const missingId = "creq_3333333333";
++function author(subject: string): P6rMessageAuthor {
++  return {
++    evidence: "provider-verified",
++    identity: {
++      kind: "person",
++      key: `fixture:${subject}`,
++      issuer: "fixture",
++      subject,
++    },
++    presentation: { displayName: subject, handle: null, avatarUrl: null },
++  };
++}
++function target(subject: string) {
++  return {
++    identity: author(subject).identity,
++    presentation: author(subject).presentation,
++    source: { pluginId: "fixture", generation: "fixture" },
++  };
++}
++function fixture(legacyOriginal = false) {
++  const db = createMigratedConnection();
++  const host = upsertHost(db, noopNotifier, { name: "retry-lineage" });
++  const { project } = createProject(db, noopNotifier, {
++    name: "retry-lineage",
++    source: { type: "local_path", hostId: host.id, path: "/fixture" },
++  });
++  const thread = createThread(db, noopNotifier, {
++    projectId: project.id,
++    providerId: "codex",
++    status: "idle",
++  });
++  const other = createThread(db, noopNotifier, {
++    projectId: project.id,
++    providerId: "codex",
++    status: "idle",
++  });
++  for (const [threadId, sequence, name] of [
++    [other.id, 1, "foreign"],
++    [thread.id, 2, "original"],
++    [thread.id, 9, "later"],
++  ] as const) {
++    const legacy = legacyOriginal && name === "original";
++    const data = turnRequestEventDataSchema.parse({
++      direction: "outbound",
++      requestId,
++      source: "tell",
++      initiator: "user",
++      senderThreadId: null,
++      input: [{ type: "text", text: name, mentions: [] }],
++      target: { kind: "new-turn" },
++      request: { method: "turn/start", params: {} },
++      execution: {
++        model: "gpt-5",
++        reasoningLevel: "medium",
++        permissionMode: "full",
++        source: "client/turn/requested",
++        serviceTier: "default",
++      },
++      ...(legacy
++        ? {}
++        : {
++            p6rAuthors: [author(name)],
++            p6rEditors: [author(`editor-${name}`)],
++            p6rMentionedTargets: [target(`target-${name}`)],
++          }),
++    });
++    insertEvents(db, noopNotifier, [
++      {
++        threadId,
++        sequence,
++        type: "client/turn/requested",
++        scope: threadScope(),
++        itemId: null,
++        itemKind: null,
++        parentToolCallId: null,
++        data: JSON.stringify(data),
++      },
++    ]);
++  }
++  return { db, thread };
++}
++
++describe("retained original-request retry attribution", () => {
++  it("preserves earliest authors, editors and mention targets when request IDs repeat", () => {
++    const { db, thread } = fixture();
++    try {
++      expect(readP6rNativeAttribution(db, thread.id, requestId)).toEqual({
++        authors: [author("original")],
++        editors: [author("editor-original")],
++      });
++      expect(readP6rMentionTargetsForRequest(db, thread.id, requestId)).toEqual(
++        [target("target-original")],
++      );
++    } finally {
++      db.$client.close();
++    }
++  });
++  it("keeps missing legacy attribution empty instead of borrowing it from a later occurrence", () => {
++    const { db, thread } = fixture(true);
++    try {
++      expect(readP6rNativeAttribution(db, thread.id, requestId)).toEqual({
++        authors: undefined,
++        editors: undefined,
++      });
++      expect(readP6rMentionTargetsForRequest(db, thread.id, requestId)).toEqual(
++        [],
++      );
++    } finally {
++      db.$client.close();
++    }
++  });
++  it("does not substitute another thread or a different request when the original is missing", () => {
++    const { db, thread } = fixture();
++    try {
++      expect(
++        readP6rNativeAttribution(db, thread.id, missingId),
++      ).toBeUndefined();
++      expect(() =>
++        readP6rMentionTargetsForRequest(db, thread.id, missingId),
++      ).toThrow("Original mention request is unavailable");
++    } finally {
++      db.$client.close();
++    }
++  });
++});
 diff --git a/apps/server/test/services/plugins/heroes-phase2.test.ts b/apps/server/test/services/plugins/heroes-phase2.test.ts
 index ec6933c4ac..950d0e08aa 100644
 --- a/apps/server/test/services/plugins/heroes-phase2.test.ts
@@ -5896,6 +6048,80 @@ index 0ee686f55b..c1888d4e9c 100644
          note: null,
        }),
    },
+diff --git a/packages/db/scripts/query-costs/events-cases.ts b/packages/db/scripts/query-costs/events-cases.ts
+index 65b29c0efe..42a4ddc20a 100644
+--- a/packages/db/scripts/query-costs/events-cases.ts
++++ b/packages/db/scripts/query-costs/events-cases.ts
+@@ -42,6 +42,7 @@ import {
+   getLatestStoredThreadEventOfTypes,
+   getLatestThreadStopAim,
+   getLatestThreadSequence,
++  getP6rOriginalClientTurnRequestRow,
+   getLatestThreadErrorEventRow,
+   getLatestTokenUsageRow,
+   getStoredConversationOutlineProjectionState,
+@@ -835,6 +836,28 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
+         threadIds: allThreadIds(fixture),
+       }),
+   },
++  {
++    name: `${EVENTS}#getP6rOriginalClientTurnRequestRow`,
++    growsWith: {
++      history:
++        "Earliest original retry lineage scans request rows from the start until the matching JSON request ID; no occurrence index exists.",
++    },
++    run: (db, fixture) =>
++      getP6rOriginalClientTurnRequestRow(db, {
++        threadId: fixture.threadId,
++        requestId: lastTurn(fixture).requestId,
++      }),
++  },
++  {
++    name: `${EVENTS}#getP6rOriginalClientTurnRequestRow`,
++    variant: MISSING_KEY,
++    growsWith: { history: MISSING_REQUEST_GROWTH },
++    run: (db, fixture) =>
++      getP6rOriginalClientTurnRequestRow(db, {
++        threadId: fixture.threadId,
++        requestId: MISSING_REQUEST_ID,
++      }),
++  },
+   {
+     name: `${EVENTS}#listStoredClientTurnRequestRowsByKeys`,
+     run: (db, fixture) =>
+diff --git a/packages/db/src/data/events.ts b/packages/db/src/data/events.ts
+index d04c2154b5..beccab129c 100644
+--- a/packages/db/src/data/events.ts
++++ b/packages/db/src/data/events.ts
+@@ -2022,6 +2022,28 @@ export function listOpenTurnInputAcceptedRowsByThreadIds(
+   );
+ }
+ 
++/** Retained retry lineage uses the earliest original request, including legacy rows. */
++export function getP6rOriginalClientTurnRequestRow(
++  db: DbQueryConnection,
++  args: { threadId: string; requestId: ClientTurnRequestId },
++): StoredEventRow | null {
++  return (
++    db
++      .select(storedEventRowFields)
++      .from(events)
++      .where(
++        and(
++          eq(events.threadId, args.threadId),
++          eq(events.type, "client/turn/requested"),
++          eq(turnRequestIdSql, args.requestId),
++        ),
++      )
++      .orderBy(events.sequence)
++      .limit(1)
++      .get() ?? null
++  );
++}
++
+ export function listStoredClientTurnRequestRowsByKeys(
+   db: DbQueryConnection,
+   args: ListStoredClientTurnRequestRowsByKeysArgs,
 diff --git a/packages/db/test/data/threads.test.ts b/packages/db/test/data/threads.test.ts
 index d386c43365..77fa2e18ee 100644
 --- a/packages/db/test/data/threads.test.ts

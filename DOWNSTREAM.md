@@ -67,7 +67,11 @@ catalog is authoritative; the following explains this refresh's decisions.
 - Trusted authorship: retain durable authors, editors, operation receipts,
   participants and request correlation. Native queue batching, execution-source
   tracking and compact-after-waits own dispatch mechanics. Downstream authors
-  follow those paths, including manual compaction. Removal path: upstream must
+  follow those paths, including manual compaction. Retry attribution and mention
+  targets preserve the earliest matching original request, including absent
+  legacy fields; repeated request IDs cannot borrow later actors or targets.
+  An explicit DB-owned query preserves this behavior separately from native
+  acceptance-bounded timeline lookups. Removal path: upstream must
   supply equivalent verified attribution and immutable operation semantics.
 - Shared plugin contracts: retain identity boundaries, facets, execution
   projections, sidebar publication and contribution correlation. Adopt native
@@ -113,13 +117,15 @@ protocol285 activation remain separate delivery gates. Native cold-storage
 export/import has not been qualified for downstream sidecars; this refresh does
 not select a new cold-storage policy.
 
-Frozen source tree: `73eeefc10df13565184ce60ef8244f7fba0f5067`.
+Frozen source tree: `703cbf858532a046c86ac11675e644b1d06f7194`.
 Current qualification establishes exact nine-patch replay and catalog coverage,
 122/122 typecheck tasks, 65/65 production build tasks, 61/61 lint tasks, 101
 migration tests, seven classification tests, 22 journal/snapshot/schema checks,
 80 provider parity tests, 19 compaction tests including the failing-before/passing-after
 batch author witness, 85 queue/context/fork/catalog/fault-barrier tests and the
-focused sidebar/reconnect/approval checks. The final full-suite receipt is
+focused sidebar/reconnect/approval checks. The retry repair adds three migrated-
+SQLite regressions (two failed before, all pass after) and passes the events query-
+cost harness with explicit inherited history growth. The final full-suite receipt is
 recorded separately; these counts are source evidence, never live activation.
 
 Known current exceptions: the unmodified new native SQL ownership guard finds
