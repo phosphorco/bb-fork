@@ -1,4 +1,4 @@
-From 73f4a536297b5d189e69cb90d918a19edebd9bcb Mon Sep 17 00:00:00 2001
+From 82e57ad8e25304f298fee1955a5053a58c187322 Mon Sep 17 00:00:00 2001
 From: Cole Lawrence <cole@colelawrence.com>
 Date: Fri, 13 Nov 2026 20:23:59 -0300
 Subject: [PATCH] Integration and verification
@@ -77,7 +77,7 @@ Subject: [PATCH] Integration and verification
  docs/p6r-required-inference-upstreaming.md    |  16 +
  .../src/runtime.codex-topology.test.ts        |  53 +-
  .../src/runtime.recovery.test.ts              |   3 +-
- packages/agent-runtime/src/runtime.ts         |  30 +-
+ packages/agent-runtime/src/runtime.ts         |  28 +-
  .../credentials-attachments-cases.ts          |   3 +
  .../db/scripts/query-costs/events-cases.ts    |  23 +
  packages/db/src/data/events.ts                |  22 +
@@ -122,7 +122,7 @@ Subject: [PATCH] Integration and verification
  .../fake/smoke/withdrawn-approvals.test.ts    |   3 +-
  tests/integration/helpers/harness.ts          |   2 +
  turbo.json                                    |   3 +
- 118 files changed, 4980 insertions(+), 829 deletions(-)
+ 118 files changed, 4978 insertions(+), 829 deletions(-)
  create mode 100644 apps/server/test/app/hub-backpressure-native.test.ts
  create mode 100644 apps/server/test/app/hub-backpressure.test.ts
  create mode 100644 apps/server/test/helpers/p6r-authorship.ts
@@ -6278,7 +6278,7 @@ index 53dfa4a3a2..6ad935b1af 100644
          promptTextInput({ text: "continue without a restorable session" }),
        ],
 diff --git a/packages/agent-runtime/src/runtime.ts b/packages/agent-runtime/src/runtime.ts
-index 99a4162b44..4a832ed71d 100644
+index 99a4162b44..91308a241a 100644
 --- a/packages/agent-runtime/src/runtime.ts
 +++ b/packages/agent-runtime/src/runtime.ts
 @@ -281,7 +281,6 @@ function assertAbsoluteSkillRoots(
@@ -6316,12 +6316,10 @@ index 99a4162b44..4a832ed71d 100644
            } catch (error) {
              if (!(error instanceof JsonRpcRequestTimeoutError)) {
                pendingTurnStarts.delete(threadId);
-@@ -2290,6 +2269,13 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
+@@ -2290,6 +2269,11 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
              );
              status = "unconfirmed";
            }
-+          // Diagnostics can change without changing environment bytes (a
-+          // classification or provenance change); compare before updating.
 +          const diagnosticsChanged = environmentDiagnosticsChanged(
 +            threadId,
 +            currentConfig,
@@ -6330,7 +6328,7 @@ index 99a4162b44..4a832ed71d 100644
            setThreadRuntimeConfig(threadId, {
              ...(threadRuntimeConfigs.get(threadId) ?? currentConfig),
              additionalDirectories,
-@@ -2298,7 +2284,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
+@@ -2298,7 +2282,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
              envVars: resolvedEnvironment.envVars,
              options: execOpts,
            });

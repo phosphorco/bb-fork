@@ -201,7 +201,7 @@ locked runtime tree or artifacts.
 
 Base: upstream release 0.52.0, `d7a3c5d715` (465 commits beyond `9fc30ffb51`).
 Native SDK 0.6.255; fork SDK version `0.6.255+phosphor.d7a3c5d7.upgrade1`; host
-protocol 297. Result tree `d24cde80fe35e590af9ee68e6458f5dd6e73f00c`.
+protocol 297. Result tree `b0b79bf37b33f1ee84f7c8874ab89dc91e4a06be`.
 
 ## Decisions
 - Retired: the Electron 44.11.1 security pin (upstream ships 45.6.1), Modal

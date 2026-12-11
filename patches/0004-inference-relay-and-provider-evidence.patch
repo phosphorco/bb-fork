@@ -1,4 +1,4 @@
-From 4c17d9cf2fd1028b8d658761eadcc8bc6d6840fd Mon Sep 17 00:00:00 2001
+From 1511e6813975094542718d87003c6815e1bf87c1 Mon Sep 17 00:00:00 2001
 From: Cole Lawrence <cole@colelawrence.com>
 Date: Fri, 13 Nov 2026 20:23:59 -0300
 Subject: [PATCH] Inference relay and provider evidence
@@ -32,7 +32,7 @@ Subject: [PATCH] Inference relay and provider evidence
  .../src/runtime.recovery.test.ts              |  65 +++
  packages/agent-runtime/src/runtime.ts         | 164 +++++---
  .../src/thread-shell-environment.test.ts      | 279 ++++++++++---
- .../src/thread-shell-environment.ts           |  85 ++--
+ .../src/thread-shell-environment.ts           |  84 ++--
  packages/agent-runtime/src/types.ts           |   2 +
  packages/config/src/env-vars.ts               | 148 +++++++
  packages/config/src/server.ts                 |  32 ++
@@ -96,7 +96,7 @@ Subject: [PATCH] Inference relay and provider evidence
  .../src/delta-translation.test.ts             | 113 ++++++
  .../provider-codex/src/delta-translation.ts   |   8 +-
  plugins/provider-codex/src/schemas.ts         |   7 +
- 92 files changed, 3564 insertions(+), 435 deletions(-)
+ 92 files changed, 3563 insertions(+), 435 deletions(-)
  create mode 100644 packages/config/src/tailnet-default.ts
  create mode 100644 packages/config/test/tailnet-default.test.ts
  create mode 100644 plugins/account-pool/skills/account-pool/references/required-external-inference.md
@@ -2240,7 +2240,7 @@ index cabd1cfd1f..c557eefd7a 100644
    });
  });
 diff --git a/packages/agent-runtime/src/thread-shell-environment.ts b/packages/agent-runtime/src/thread-shell-environment.ts
-index b18b6eda55..b061deb3a2 100644
+index b18b6eda55..58d72e02d1 100644
 --- a/packages/agent-runtime/src/thread-shell-environment.ts
 +++ b/packages/agent-runtime/src/thread-shell-environment.ts
 @@ -19,6 +19,14 @@ export function buildThreadShellEnvironment(
@@ -2258,12 +2258,7 @@ index b18b6eda55..b061deb3a2 100644
      ...(args.projectId ? { BB_PROJECT_ID: args.projectId } : {}),
      ...(args.threadStoragePath
        ? { BB_THREAD_STORAGE: args.threadStoragePath }
-@@ -63,46 +71,71 @@ export interface ResolvedThreadEnvironmentEntry {
-           | "project-environment"
-           | "thread-token";
-       };
-+  /** Omitted for values classified as secret; ordinary values stay visible. */
-   value?: string;
+@@ -67,42 +75,66 @@ export interface ResolvedThreadEnvironmentEntry {
    reason?: string;
  }
  
@@ -2354,7 +2349,7 @@ index b18b6eda55..b061deb3a2 100644
      }
      envVars[contribution.name] = value;
      const existingIndex = entries.findIndex(
-@@ -112,9 +145,9 @@ export function resolveThreadEnvironment(args: ResolveThreadEnvironmentArgs): {
+@@ -112,9 +144,9 @@ export function resolveThreadEnvironment(args: ResolveThreadEnvironmentArgs): {
      entries.push({
        name: contribution.name,
        source: contribution.source,

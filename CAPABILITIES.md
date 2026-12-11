@@ -5,7 +5,7 @@
 This is the selected source delta: **8 capabilities / 9 patches**. It is not a deployment or live-test receipt.
 
 - Reviewed upstream: `d7a3c5d715c00f32decdbaf309e9b74e1ae89de7`
-- Reviewed result tree: `d24cde80fe35e590af9ee68e6458f5dd6e73f00c`
+- Reviewed result tree: `b0b79bf37b33f1ee84f7c8874ab89dc91e4a06be`
 
 The checker enforces explicit source coverage and review freshness. Each capability digest binds its primary patches and all selected patches touching the same source files, requiring shared-source dependency review. Human review establishes whether explanations and state/API identities are semantically complete. Historical notes remain in [DOWNSTREAM.md](DOWNSTREAM.md).
 
@@ -209,7 +209,7 @@ Remove bridge logic only when no supported retained database has its exact histo
 
 - [0001-retained-state-and-migrations.patch](patches/0001-retained-state-and-migrations.patch)
 
-Reviewed source digest: `89e4e86a1b4b1f45402012e3bc38506f2c8a4d7beaa5ae5ffd82a2a9d284fb93`
+Reviewed source digest: `41169eacad28df5d1bb56fd6aae83b0eec5f42f91a53f99f44d0e5b3258250bb`
 
 </details>
 
@@ -421,7 +421,7 @@ Retire custom authorship plumbing when upstream exposes equivalent provenance an
 - [0002-trusted-authorship-and-dispatch.patch](patches/0002-trusted-authorship-and-dispatch.patch)
 - [0009-optimistic-message-authorship.patch](patches/0009-optimistic-message-authorship.patch)
 
-Reviewed source digest: `74f4c352c3bf982720686a8b161c19b0cab93c55d660bf9b2e77799e8f774511`
+Reviewed source digest: `a5592ded0509b2cf97ad364fc076ca857f05bcde87e8a526e02ae61cee11c46b`
 
 </details>
 
@@ -650,7 +650,7 @@ Retire individual seams as equivalent native SDK contracts become available.
 
 - [0003-shared-plugin-contracts.patch](patches/0003-shared-plugin-contracts.patch)
 
-Reviewed source digest: `8c95ca6171a17ba2846059d3570864b86aa36e90cc7c37eb2ee9934ce58694e4`
+Reviewed source digest: `688756e8e23e1672ac8cfb37964e3e1cc66f10ac44c3f5d1a875bdf87ebaab0a`
 
 </details>
 
@@ -988,7 +988,7 @@ Retire relay patches only when native provider configuration enforces the same d
 
 - [0004-inference-relay-and-provider-evidence.patch](patches/0004-inference-relay-and-provider-evidence.patch)
 
-Reviewed source digest: `bb5c5ff16f398c67f4d843a65909d4bab14285633c7cdcf17627669af5e78b73`
+Reviewed source digest: `a439faf4b0054adee77c65884f265084cbcda2aef745b110e155be708388cd3a`
 
 </details>
 
@@ -1132,7 +1132,7 @@ Retire individual UI seams when native SDK surfaces supply the same information.
 
 - [0005-team-navigation-and-diagnostics.patch](patches/0005-team-navigation-and-diagnostics.patch)
 
-Reviewed source digest: `3661978525fcc48e3b11666506c827a683bc9668c23f37ea45f40a28fdc02b92`
+Reviewed source digest: `03313f1b11db1b97d1b510fa183d153a8c9630f9b3d9e32d45daa9e771680417`
 
 </details>
 
@@ -1334,7 +1334,7 @@ Retire the compression option correction when upstream supplies equivalent small
 
 - [0006-service-lifecycle-and-transport.patch](patches/0006-service-lifecycle-and-transport.patch)
 
-Reviewed source digest: `34fd4022ca708ea17ace871798af692459489e78de948709d9f9a023d404b611`
+Reviewed source digest: `3d68915824c248717faa282f829db8337b44ff635f3a48e62215e18bf96e56d3`
 
 </details>
 
@@ -1620,7 +1620,7 @@ Reevaluate every integration adjustment on the next upstream upgrade rather than
 
 - [0007-integration-and-verification.patch](patches/0007-integration-and-verification.patch)
 
-Reviewed source digest: `c8f22bba79c306e2b0bb9eb3b940d0df40824d55ae821a11eeb0dc64164b7cab`
+Reviewed source digest: `76a614fe9246f4c1511667173a8599c41433b2decc9a639f84d99f4f6da7dafe`
 
 </details>
 
@@ -1662,6 +1662,6 @@ Retire this wording patch when native guide configuration supports the same text
 
 - [0008-prompt-wording.patch](patches/0008-prompt-wording.patch)
 
-Reviewed source digest: `b88bd64e2bf16edd8218ba90fa89c835af7119a882861724c3fd863c561eca53`
+Reviewed source digest: `1e91006d2d0f8c2d78340f08f8e687b3b9b0893765cb9cf8a4e1684683da7902`
 
 </details>
