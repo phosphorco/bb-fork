@@ -1,8 +1,62 @@
-From 56ca4d805772cd866eeab9c08a3f7a8de8cf3195 Mon Sep 17 00:00:00 2001
+From f27b0b4bc511e83e40a5a87c34f3c7def4ee3d88 Mon Sep 17 00:00:00 2001
 From: Cole Lawrence <cole@colelawrence.com>
 Date: Fri, 13 Nov 2026 20:23:59 -0300
 Subject: [PATCH] Shared plugin contracts
 
+---
+ packages/domain/src/change-kinds.ts           |   1 +
+ packages/domain/src/index.ts                  |   2 +
+ packages/domain/src/p6r-message-author.ts     |  44 +++
+ packages/domain/src/provider-event.ts         |  34 +-
+ packages/domain/src/queued-message.ts         |   7 +-
+ packages/domain/src/thread-events.ts          |  31 ++
+ packages/domain/src/thread-facet.ts           | 147 ++++++++
+ packages/domain/src/thread.ts                 |  17 +
+ .../environment-credential-projection.test.ts | 109 ++++++
+ .../domain/test/p6r-message-author.test.ts    |  32 ++
+ .../domain/test/stored-thread-event.test.ts   |  70 ++++
+ packages/host-daemon-contract/src/commands.ts |   5 +
+ .../test/contract.test.ts                     |  47 +++
+ .../test/environment-classification.test.ts   |  29 ++
+ packages/plugin-sdk/package.json              |   3 +-
+ .../src/__tests__/frontend-exports.test.ts    |   9 +-
+ .../src/__tests__/public-types.test.ts        |  53 +++
+ packages/plugin-sdk/src/app-contract.ts       |  38 ++
+ packages/plugin-sdk/src/backend-contract.ts   |  89 ++++-
+ .../src/experimental-p6r-identity.ts          | 194 +++++++++++
+ packages/plugin-sdk/src/index.ts              |   1 +
+ .../plugin-sdk/src/internal/host-policy.ts    |   1 +
+ .../plugin-app-registration-collector.ts      |  10 +
+ packages/plugin-sdk/src/rpc-contract.ts       |   2 +
+ .../__tests__/fake-plugin-host.test.ts        |  31 +-
+ .../src/testing/fake-plugin-host.ts           |  53 ++-
+ packages/plugin-sdk/src/testing/fixtures.ts   |   1 +
+ packages/sdk/src/areas/projects.ts            |   7 +-
+ packages/sdk/src/areas/system.ts              |  10 +
+ packages/sdk/src/areas/threads.ts             |  99 ++++++
+ packages/sdk/src/realtime-client.ts           |   9 +-
+ packages/sdk/test/public-types.test.ts        |   5 +
+ .../sdk/test/realtime-adapter-close.test.ts   |  26 ++
+ packages/sdk/test/sdk.test.ts                 | 103 ++++++
+ .../src/api/machine-environment.ts            |  27 +-
+ packages/server-contract/src/api/system.ts    |  12 +
+ packages/server-contract/src/api/threads.ts   | 327 ++++++++++++++++++
+ packages/server-contract/src/public-api.ts    |  50 +++
+ .../server-contract/src/thread-timeline.ts    |   3 +
+ .../server-contract/test/contract.test.ts     | 126 ++++++-
+ packages/test-helpers/src/domain-fixtures.ts  |   1 +
+ .../thread-view/src/build-thread-timeline.ts  |   4 +
+ .../src/event-projection-message.ts           |   3 +
+ .../thread-view/src/user-message-parsing.ts   |   6 +
+ .../test/user-message-parsing.test.ts         |  19 +
+ 45 files changed, 1874 insertions(+), 23 deletions(-)
+ create mode 100644 packages/domain/src/p6r-message-author.ts
+ create mode 100644 packages/domain/src/thread-facet.ts
+ create mode 100644 packages/domain/test/environment-credential-projection.test.ts
+ create mode 100644 packages/domain/test/p6r-message-author.test.ts
+ create mode 100644 packages/host-daemon-contract/test/environment-classification.test.ts
+ create mode 100644 packages/plugin-sdk/src/experimental-p6r-identity.ts
+ create mode 100644 packages/sdk/test/realtime-adapter-close.test.ts
 
 diff --git a/packages/domain/src/change-kinds.ts b/packages/domain/src/change-kinds.ts
 index 309328b97b..07136b1d19 100644
@@ -17,7 +71,7 @@ index 309328b97b..07136b1d19 100644
    "history-compacted",
    "interactions-changed",
 diff --git a/packages/domain/src/index.ts b/packages/domain/src/index.ts
-index b6ba6bb9ad..28b5a89779 100644
+index a41656f40a..7c9cec8743 100644
 --- a/packages/domain/src/index.ts
 +++ b/packages/domain/src/index.ts
 @@ -1,4 +1,5 @@
@@ -26,7 +80,7 @@ index b6ba6bb9ad..28b5a89779 100644
  export * from "./active-thinking.js";
  export * from "./acp-cli.js";
  export * from "./native-roots.js";
-@@ -61,6 +62,7 @@ export * from "./terminal.js";
+@@ -65,6 +66,7 @@ export * from "./terminal.js";
  export * from "./thread-dynamic-context.js";
  export * from "./thread-event-scope.js";
  export * from "./thread-events.js";
@@ -85,10 +139,10 @@ index 0000000000..13fd7ebb24
 +  typeof p6rMessageAttributionSchema
 +>;
 diff --git a/packages/domain/src/provider-event.ts b/packages/domain/src/provider-event.ts
-index 4b6fec5a17..0810fb2178 100644
+index 92b909e092..c1c78ec556 100644
 --- a/packages/domain/src/provider-event.ts
 +++ b/packages/domain/src/provider-event.ts
-@@ -383,6 +383,14 @@ export type ThreadEventBackgroundTaskItem = z.infer<
+@@ -404,6 +404,14 @@ export type ThreadEventBackgroundTaskItem = z.infer<
    typeof threadEventBackgroundTaskItemSchema
  >;
  
@@ -103,7 +157,7 @@ index 4b6fec5a17..0810fb2178 100644
  export const threadEventItemSchema = z.discriminatedUnion("type", [
    z
      .object({
-@@ -397,6 +405,7 @@ export const threadEventItemSchema = z.discriminatedUnion("type", [
+@@ -418,6 +426,7 @@ export const threadEventItemSchema = z.discriminatedUnion("type", [
      type: z.literal("agentMessage"),
      id: z.string(),
      text: z.string(),
@@ -111,13 +165,13 @@ index 4b6fec5a17..0810fb2178 100644
      ...itemPresentationField,
      parentToolCallId: z.string().optional(),
    }),
-@@ -682,7 +691,28 @@ const unscopedProviderEventSchema = z.discriminatedUnion("type", [
-           ]),
+@@ -701,7 +710,30 @@ const providerEventOptions = [
+           value: z.string().optional(),
            reason: z.string().optional(),
          })
 -        .strict(),
 +        .strict()
-+        .transform((entry) => {
++        .transform((entry): typeof entry => {
 +          if (
 +            typeof entry.value !== "string" ||
 +            entry.value === "" ||
@@ -134,9 +188,11 @@ index 4b6fec5a17..0810fb2178 100644
 +            (entry.source.plugin === "subscription-router" &&
 +              (entry.name === "ANTHROPIC_AUTH_TOKEN" ||
 +                entry.name === "CODEX_POOL_AUTH_TOKEN"));
-+          return authenticationSlot
-+            ? { ...entry, value: { masked: true as const } }
-+            : entry;
++          if (!authenticationSlot) return entry;
++          // Source-attested credential slots in retained events: leave the
++          // value out, as current events do for secret entries.
++          const { value: _credential, ...withoutValue } = entry;
++          return withoutValue;
 +        }),
      ),
    }),
@@ -164,7 +220,7 @@ index 9749d74e25..43dde1f40f 100644
      kind: z.literal("retry"),
      /**
 diff --git a/packages/domain/src/thread-events.ts b/packages/domain/src/thread-events.ts
-index bbabc17fb5..c8c4d55911 100644
+index db42670eb8..1fd5c81303 100644
 --- a/packages/domain/src/thread-events.ts
 +++ b/packages/domain/src/thread-events.ts
 @@ -1,3 +1,4 @@
@@ -206,7 +262,7 @@ index bbabc17fb5..c8c4d55911 100644
  export const turnRequestEventDataSchema = z.object({
    direction: z.literal("outbound"),
    requestId: clientTurnRequestIdSchema,
-@@ -80,6 +108,9 @@ export const turnRequestEventDataSchema = z.object({
+@@ -81,6 +109,9 @@ export const turnRequestEventDataSchema = z.object({
    systemMessageSubject: systemMessageSubjectSchema.nullable().optional(),
    input: z.array(promptInputSchema),
    inputGroups: z.array(z.array(promptInputSchema).min(1)).min(1).optional(),
@@ -370,39 +426,36 @@ index 0000000000..4a97680fd1
 +  typeof threadFacetParticipantPageRequestSchema
 +>;
 diff --git a/packages/domain/src/thread.ts b/packages/domain/src/thread.ts
-index 717ac673af..a2b6921045 100644
+index 2061e84e6e..7a1d5e0434 100644
 --- a/packages/domain/src/thread.ts
 +++ b/packages/domain/src/thread.ts
-@@ -73,7 +73,8 @@ export const threadQueuedMessageSchema = z.object({
+@@ -73,6 +73,7 @@ export const threadQueuedMessageSchema = z.object({
     * both hand out rows with no surrounding thread to read it from.
     */
    threadId: z.string(),
--  content: z.array(promptInputSchema).min(1),
 +  initialForkSeed: z.boolean().default(false),
-+  content: z.array(promptInputSchema),
+   content: z.array(promptInputSchema),
    model: z.string().min(1),
    reasoningLevel: reasoningLevelSchema,
-   permissionMode: permissionModeSchema,
-@@ -115,6 +116,16 @@ export const threadQueuedMessageSchema = z.object({
+@@ -115,6 +116,15 @@ export const threadQueuedMessageSchema = z.object({
    editable: z.boolean(),
    createdAt: z.number(),
    updatedAt: z.number(),
 +}).superRefine((value, context) => {
-+  if (value.initialForkSeed && value.content.length === 0) return;
-+  if (!value.initialForkSeed && value.content.length > 0) return;
++  // Upstream (#9031) allows empty queued content, such as an idle fork's
++  // start row. A downstream initial fork seed is always empty.
++  if (!value.initialForkSeed || value.content.length === 0) return;
 +  context.addIssue({
 +    code: z.ZodIssueCode.custom,
-+    message: value.initialForkSeed
-+      ? "initialForkSeed requires an empty content array"
-+      : "queued message content must not be empty",
++    message: "initialForkSeed requires an empty content array",
 +    path: ["content"],
 +  });
  });
  export type ThreadQueuedMessage = z.infer<typeof threadQueuedMessageSchema>;
  
-@@ -163,6 +174,12 @@ export const threadQueuedWorkValues = ["none", "waiting", "failed"] as const;
- export const threadQueuedWorkSchema = z.enum(threadQueuedWorkValues);
- export type ThreadQueuedWork = z.infer<typeof threadQueuedWorkSchema>;
+@@ -176,6 +186,12 @@ export type ThreadQueuedWork = z.infer<typeof threadQueuedWorkSchema>;
+  */
+ export const threadWorkEnvironmentIdsSchema = z.array(z.string());
  
 +const threadListP6rParticipantSchema = z.object({
 +  p6rPrincipalKey: z.string().min(1),
@@ -413,19 +466,19 @@ index 717ac673af..a2b6921045 100644
  export const threadListEntrySchema = threadWithRuntimeSchema.extend({
    statusChangedAt: z.number(),
    activity: threadActivityStateSchema,
-@@ -178,5 +195,6 @@ export const threadListEntrySchema = threadWithRuntimeSchema.extend({
-   environmentProviderId: z.string().nullable(),
+@@ -192,5 +208,6 @@ export const threadListEntrySchema = threadWithRuntimeSchema.extend({
    environmentIsWorktree: z.boolean().nullable(),
    environmentWorkspaceDisplayKind: environmentWorkspaceDisplayKindSchema,
+   workEnvironmentIds: threadWorkEnvironmentIdsSchema,
 +  p6rParticipants: z.array(threadListP6rParticipantSchema).optional(),
  });
  export type ThreadListEntry = z.infer<typeof threadListEntrySchema>;
 diff --git a/packages/domain/test/environment-credential-projection.test.ts b/packages/domain/test/environment-credential-projection.test.ts
 new file mode 100644
-index 0000000000..c31306da10
+index 0000000000..b5c6d48f22
 --- /dev/null
 +++ b/packages/domain/test/environment-credential-projection.test.ts
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,109 @@
 +import { describe, expect, it } from "vitest";
 +import {
 +  parseStoredThreadEvent,
@@ -467,7 +520,7 @@ index 0000000000..c31306da10
 +      expect(row.data).toEqual({
 +        providerThreadId: "provider",
 +        entries: [
-+          { name, source: { plugin }, value: { masked: true }, ...provenance },
++          { name, source: { plugin }, ...provenance },
 +        ],
 +      });
 +      expect(JSON.stringify(data)).toBe(original);
@@ -522,7 +575,6 @@ index 0000000000..c31306da10
 +      {
 +        name: "OLD_CORE_VALUE",
 +        source: { core: "machine-environment" },
-+        value: { masked: true },
 +        ...provenance,
 +      },
 +    ];
@@ -655,63 +707,8 @@ index 4e64516789..a2e2f01a0d 100644
    it("keeps host connection loss compatible with legacy interruption readers", () => {
      const data = {
        reason: "host-daemon-restarted",
-diff --git a/packages/domain/test/thread.test.ts b/packages/domain/test/thread.test.ts
-index d79c6a6d14..267c540aba 100644
---- a/packages/domain/test/thread.test.ts
-+++ b/packages/domain/test/thread.test.ts
-@@ -2,6 +2,50 @@ import { describe, expect, it } from "vitest";
- import { threadQueuedMessageSchema } from "../src/thread.js";
- 
- describe("thread queued message schema", () => {
-+  const queuedMessage = (overrides: Record<string, unknown> = {}) => ({
-+    id: "qmsg_123",
-+    origin: null,
-+    originPluginId: null,
-+    initiator: "user",
-+    senderThreadId: null,
-+    threadId: "thread_1",
-+    content: [{ type: "text", text: "Queued message", mentions: [] }],
-+    model: "gpt-5",
-+    reasoningLevel: "medium",
-+    permissionMode: "accept-edits",
-+    serviceTier: "default",
-+    groupWithNext: false,
-+    sendAt: null,
-+    state: "queued",
-+    waitingOn: null,
-+    failureReason: null,
-+    payload: { kind: "inline" },
-+    systemNotice: null,
-+    editable: true,
-+    createdAt: 1,
-+    updatedAt: 1,
-+    ...overrides,
-+  });
-+
-+  it("allows an empty content array only for a server-derived initial fork seed", () => {
-+    expect(
-+      threadQueuedMessageSchema.parse(
-+        queuedMessage({ content: [], initialForkSeed: true }),
-+      ),
-+    ).toMatchObject({ content: [], initialForkSeed: true });
-+    expect(() =>
-+      threadQueuedMessageSchema.parse(queuedMessage({ content: [] })),
-+    ).toThrow("must not be empty");
-+    expect(() =>
-+      threadQueuedMessageSchema.parse(
-+        queuedMessage({ content: [], initialForkSeed: false }),
-+      ),
-+    ).toThrow("must not be empty");
-+    expect(() =>
-+      threadQueuedMessageSchema.parse(queuedMessage({ initialForkSeed: true })),
-+    ).toThrow("requires an empty");
-+  });
-+
-   it("requires the explicit grouping boundary flag", () => {
-     expect(
-       threadQueuedMessageSchema.parse({
 diff --git a/packages/host-daemon-contract/src/commands.ts b/packages/host-daemon-contract/src/commands.ts
-index 2aad51f903..9fb4d0feb6 100644
+index f4300a6730..ef9721df79 100644
 --- a/packages/host-daemon-contract/src/commands.ts
 +++ b/packages/host-daemon-contract/src/commands.ts
 @@ -186,6 +186,7 @@ export type HostDaemonBridgeLaunch = z.infer<
@@ -722,7 +719,7 @@ index 2aad51f903..9fb4d0feb6 100644
      value: z.union([
        z.string(),
        z.object({ serverPath: z.string().startsWith("/") }).strict(),
-@@ -1006,6 +1007,10 @@ const hostListBranchOptionsCommandSchema = z
+@@ -1027,6 +1028,10 @@ const hostListBranchOptionsCommandSchema = z
    .strict();
  
  const providerListModelsCommandSchema = z.object({
@@ -734,10 +731,10 @@ index 2aad51f903..9fb4d0feb6 100644
    providerId: z.string().min(1),
    bridgeLaunch: hostDaemonBridgeLaunchSchema,
 diff --git a/packages/host-daemon-contract/test/contract.test.ts b/packages/host-daemon-contract/test/contract.test.ts
-index 39ffdea6a6..8364640d58 100644
+index cbce61ec06..5b98957abe 100644
 --- a/packages/host-daemon-contract/test/contract.test.ts
 +++ b/packages/host-daemon-contract/test/contract.test.ts
-@@ -653,6 +653,52 @@ function terminalDataBase64(byteLength: number): string {
+@@ -652,6 +652,52 @@ function terminalDataBase64(byteLength: number): string {
  }
  
  const INTENTIONAL_OPTIONAL_HOST_DAEMON_FIELDS: Record<string, string> = {
@@ -790,7 +787,7 @@ index 39ffdea6a6..8364640d58 100644
    "hostDaemonCommandSchema.resolution.description":
      "the interaction.resolve command's resolution is the persisted union, so it also admits the plugin_submitted arm and the description a plugin's describeSubmission returned. It never reaches the wire: a plugin interaction is settled in the server against its waiting requestInput promise and never queues a daemon command, so an older daemon never sees the field.",
    "hostDaemonCommandSchema.resolution.description.detail":
-@@ -1085,6 +1131,7 @@ const ACP_BRIDGE_LAUNCH = {
+@@ -1088,6 +1134,7 @@ const ACP_BRIDGE_LAUNCH = {
  const CONTRIBUTED_ENV = [
    {
      name: "PLUGIN_API_URL",
@@ -800,10 +797,10 @@ index 39ffdea6a6..8364640d58 100644
      reason: "Route provider traffic through the plugin",
 diff --git a/packages/host-daemon-contract/test/environment-classification.test.ts b/packages/host-daemon-contract/test/environment-classification.test.ts
 new file mode 100644
-index 0000000000..f6e04b932b
+index 0000000000..6f2d3c3352
 --- /dev/null
 +++ b/packages/host-daemon-contract/test/environment-classification.test.ts
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,29 @@
 +import { expect, it } from "vitest";
 +import { hostDaemonContributedEnvEntrySchema } from "../src/commands.js";
 +
@@ -812,6 +809,7 @@ index 0000000000..f6e04b932b
 +  value: "synthetic-value",
 +  source: { plugin: "producer" },
 +  reason: "Explicit producer classification",
++  recordValue: false,
 +};
 +
 +it.each([true, false])(
@@ -833,18 +831,18 @@ index 0000000000..f6e04b932b
 +  },
 +);
 diff --git a/packages/plugin-sdk/package.json b/packages/plugin-sdk/package.json
-index 59161dd556..aabeb3a470 100644
+index da8e5e71d4..f6d48be7c8 100644
 --- a/packages/plugin-sdk/package.json
 +++ b/packages/plugin-sdk/package.json
 @@ -1,6 +1,6 @@
  {
    "name": "@get-bb/plugin-sdk",
--  "version": "0.6.207",
-+  "version": "0.6.207+phosphor.9fc30ffb.upgrade1",
+-  "version": "0.6.255",
++  "version": "0.6.255+phosphor.d7a3c5d7.upgrade1",
    "license": "MIT",
    "homepage": "https://github.com/get-bb/bb#readme",
    "bugs": {
-@@ -177,6 +177,7 @@
+@@ -195,6 +195,7 @@
      "zod": "^4.6.7"
    },
    "devDependencies": {
@@ -878,13 +876,13 @@ index d1f8cb3035..37a3bc06ee 100644
      const declarations = await readFile(
        new URL("../../bundled-types/bb-plugin-sdk-app.d.ts", import.meta.url),
 diff --git a/packages/plugin-sdk/src/__tests__/public-types.test.ts b/packages/plugin-sdk/src/__tests__/public-types.test.ts
-index 5803fa9618..06f7053c43 100644
+index e4fda19e4a..c331422ff9 100644
 --- a/packages/plugin-sdk/src/__tests__/public-types.test.ts
 +++ b/packages/plugin-sdk/src/__tests__/public-types.test.ts
-@@ -7,6 +7,12 @@ import type {
+@@ -4,6 +4,12 @@ import type {
+   BbPluginApi,
    PluginEnvironmentProviderDeclaration,
    PluginEnvironments,
-   ReadonlyJsonValue,
 +  ExperimentalP6rAcceptanceRequest,
 +  ExperimentalP6rIdentityProtocol,
 +  ExperimentalP6rInvocationContext,
@@ -892,12 +890,12 @@ index 5803fa9618..06f7053c43 100644
 +  P6rExperimentalPluginRoutes,
 +  P6rPluginRequestContext,
  } from "../index.js";
- import type {
-   ComposerAttachment,
-@@ -23,10 +29,13 @@ type ExpectedBbPluginApiKey =
-   | "events"
+ import type { PluginProviderIconRegistration } from "../app-contract.js";
+ 
+@@ -16,10 +22,13 @@ type ExpectedBbPluginApiKey =
    | "experimental_aiServices"
    | "experimental_environments"
+   | "experimental_experiment"
 +  | "experimental_facets"
    | "experimental_hooks"
    | "experimental_machines"
@@ -908,7 +906,7 @@ index 5803fa9618..06f7053c43 100644
    | "hosts"
    | "http"
    | "log"
-@@ -52,6 +61,13 @@ const EXPECTED_BACKEND_ROOT_TYPE_EXPORTS = [
+@@ -45,6 +54,13 @@ const EXPECTED_BACKEND_ROOT_TYPE_EXPORTS = [
    "PluginAiServiceStatus",
    "PluginAiServices",
    "PluginAiTranscribeOptions",
@@ -922,7 +920,7 @@ index 5803fa9618..06f7053c43 100644
    "PluginAgentConfiguration",
    "PluginAgentConfigurationContext",
    "PluginAgentToolContentPart",
-@@ -80,6 +96,7 @@ const EXPECTED_BACKEND_ROOT_TYPE_EXPORTS = [
+@@ -73,6 +89,7 @@ const EXPECTED_BACKEND_ROOT_TYPE_EXPORTS = [
    "PluginDispatchExecutionSources",
    "PluginDispatchInput",
    "PluginEvents",
@@ -930,17 +928,17 @@ index 5803fa9618..06f7053c43 100644
    "ExperimentalPluginWebSocket",
    "ExperimentalPluginWebSocketContext",
    "ExperimentalPluginWebSocketHandler",
-@@ -92,6 +109,8 @@ const EXPECTED_BACKEND_ROOT_TYPE_EXPORTS = [
-   "PluginHttp",
-   "PluginHttpAuthMode",
+@@ -87,6 +104,8 @@ const EXPECTED_BACKEND_ROOT_TYPE_EXPORTS = [
    "PluginHttpHandler",
+   "ExperimentalPluginHttpCaller",
+   "PluginHttpRouteOptions",
 +  "P6rExperimentalPluginRoutes",
 +  "P6rPluginRequestContext",
    "PluginInteractionCancelReason",
    "PluginInteractionDescription",
    "PluginInteractionRequest",
-@@ -276,6 +295,40 @@ describe("backend plugin SDK public surface", () => {
-     expectTypeOf(borrowNestedValue).toBeFunction();
+@@ -252,6 +271,40 @@ describe("backend plugin SDK public surface", () => {
+     expectTypeOf<keyof BbPluginApi>().toEqualTypeOf<ExpectedBbPluginApiKey>();
    });
  
 +  it("keeps presentation routes and HTTP context optional for baseline hosts", () => {
@@ -981,10 +979,10 @@ index 5803fa9618..06f7053c43 100644
      const [backendContract, declarations] = await Promise.all([
        readFile(new URL("../backend-contract.ts", import.meta.url), "utf8"),
 diff --git a/packages/plugin-sdk/src/app-contract.ts b/packages/plugin-sdk/src/app-contract.ts
-index 3ac885c41e..e51edc496c 100644
+index 4dcbbfc8c1..e2c17cf22d 100644
 --- a/packages/plugin-sdk/src/app-contract.ts
 +++ b/packages/plugin-sdk/src/app-contract.ts
-@@ -1519,6 +1519,8 @@ export interface PluginSidebarThread {
+@@ -1535,6 +1535,8 @@ export interface PluginSidebarThread {
     */
    indicatorLabel: string | null;
  
@@ -993,7 +991,7 @@ index 3ac885c41e..e51edc496c 100644
    isUnread: boolean;
    isPinned: boolean;
    /** When the thread was pinned (epoch ms); null when unpinned. */
-@@ -1588,6 +1590,13 @@ export interface PluginSidebarThread {
+@@ -1620,6 +1622,13 @@ export interface PluginSidebarThread {
    experimental_statusChangedAt: number;
  }
  
@@ -1007,7 +1005,7 @@ index 3ac885c41e..e51edc496c 100644
  /** One project in the sidebar's live view. */
  export interface PluginSidebarProject {
    id: string;
-@@ -4364,6 +4373,32 @@ export interface PluginMachineProviderInputsRegistration {
+@@ -4779,6 +4788,32 @@ export interface PluginMachineProviderInputsRegistration {
  // definePluginApp
  // ---------------------------------------------------------------------------
  
@@ -1040,7 +1038,7 @@ index 3ac885c41e..e51edc496c 100644
  export interface PluginAppSlots {
    homepageSection(registration: PluginHomepageSectionRegistration): void;
    settingsSection(registration: PluginSettingsSectionRegistration): void;
-@@ -4404,6 +4439,9 @@ export interface PluginAppSlots {
+@@ -4819,6 +4854,9 @@ export interface PluginAppSlots {
     * {@link PluginThreadListRegistration}). Experimental: see
     * docs/api_to_audit.md for what to audit before the prefix drops.
     */
@@ -1051,7 +1049,7 @@ index 3ac885c41e..e51edc496c 100644
    /**
     * Draw the sidebar navigation and its header controls (see
 diff --git a/packages/plugin-sdk/src/backend-contract.ts b/packages/plugin-sdk/src/backend-contract.ts
-index cf8e9f2fe9..f3cf7887af 100644
+index 8840035c74..cd8fdc1593 100644
 --- a/packages/plugin-sdk/src/backend-contract.ts
 +++ b/packages/plugin-sdk/src/backend-contract.ts
 @@ -38,6 +38,7 @@ import type {
@@ -1060,9 +1058,9 @@ index cf8e9f2fe9..f3cf7887af 100644
  import type { JsonValue, ReadonlyJsonValue } from "./json-value.js";
 +import type { ExperimentalP6rIdentityProtocol } from "./experimental-p6r-identity.js";
  import type {
-   ExperimentalPluginRpcHandlersWithContext,
-   PluginRpcContract,
-@@ -932,8 +933,22 @@ export interface PluginHooks {
+   PluginProviderPlacement,
+   PluginServerBridgeFactory,
+@@ -936,8 +937,22 @@ export interface PluginHooks {
  
  export type PluginHttpAuthMode = "local" | "token" | "none";
  
@@ -1085,7 +1083,7 @@ index cf8e9f2fe9..f3cf7887af 100644
  ) => Response | Promise<Response>;
  
  export interface ExperimentalPluginWebSocket {
-@@ -974,6 +989,11 @@ export interface PluginHttp {
+@@ -1000,6 +1015,11 @@ export interface PluginHttp {
     * - "token": requires the per-plugin token (`bb plugin token <id>`) via
     *   the x-bb-plugin-token header or ?token=.
     * - "none": no checks — only for signature-verified webhooks.
@@ -1097,16 +1095,16 @@ index cf8e9f2fe9..f3cf7887af 100644
     */
    route(
      method: string,
-@@ -1927,6 +1947,8 @@ export interface ExperimentalPluginProviderEnvContext {
+@@ -2069,6 +2089,8 @@ export interface ExperimentalPluginProviderEnvContext {
  export interface ExperimentalPluginProviderEnvEntry {
    name: string;
    value: string | { serverPath: string };
 +  /** True only when this value is an API key or equivalent authentication secret. Ordinary diagnostic values remain visible. */
 +  experimental_secret: boolean;
    reason: string;
- }
- 
-@@ -1983,6 +2005,8 @@ export type ExperimentalPluginMentionImage =
+   /**
+    * Record the value in `provider.env-resolved` timeline events. Values are
+@@ -2131,6 +2153,8 @@ export type ExperimentalPluginMentionImage =
    | { type: "image"; url: string; context?: string }
    | { type: "localImage"; path: string; context?: string };
  
@@ -1115,7 +1113,7 @@ index cf8e9f2fe9..f3cf7887af 100644
  export interface PluginMentionProviderRegistration {
    /** Unique within this plugin: [a-zA-Z0-9_-]+ (no ":" — the host composes
     * wire item ids as "<providerId>:<itemId>"). */
-@@ -2011,16 +2035,20 @@ export interface PluginMentionProviderRegistration {
+@@ -2159,16 +2183,20 @@ export interface PluginMentionProviderRegistration {
     * Resolves one picked item into agent context, called once per unique
     * item at message send time. The returned `context` is attached to the
     * message as an agent-visible (user-hidden) prompt input. Throwing blocks
@@ -1137,7 +1135,7 @@ index cf8e9f2fe9..f3cf7887af 100644
        }>;
  }
  
-@@ -2068,6 +2096,11 @@ export interface PluginEvents {
+@@ -2216,6 +2244,11 @@ export interface PluginEvents {
  // Server info.
  // ---------------------------------------------------------------------------
  
@@ -1149,7 +1147,7 @@ index cf8e9f2fe9..f3cf7887af 100644
  export interface PluginServerApi {
    /**
     * The operator-configured public app URL from `BB_APP_URL`, or `null` when
-@@ -2226,6 +2259,52 @@ export interface PluginHosts {
+@@ -2392,6 +2425,52 @@ export interface PluginHosts {
    declareSharedPorts(hostId: string, ports: readonly number[]): void;
  }
  
@@ -1202,7 +1200,7 @@ index cf8e9f2fe9..f3cf7887af 100644
  // ---------------------------------------------------------------------------
  // Status + the API root.
  // ---------------------------------------------------------------------------
-@@ -2292,6 +2371,9 @@ export type PluginBbSdk = Omit<BbSdk, "threads" | "environments"> & {
+@@ -2458,6 +2537,9 @@ export type PluginBbSdk = Omit<BbSdk, "threads" | "environments"> & {
  export interface BbPluginApi {
    /** Internal: counts one meaningful use of a first-party plugin's UI. */
    internal_DO_NOT_USE_recordPluginUse(): void;
@@ -1212,7 +1210,7 @@ index cf8e9f2fe9..f3cf7887af 100644
    /** The plugin's own id (namespaces storage, routes, commands). */
    readonly pluginId: string;
    /** Leveled, plugin-scoped logger. */
-@@ -2348,6 +2430,11 @@ export interface BbPluginApi {
+@@ -2514,6 +2596,11 @@ export interface BbPluginApi {
     * commit messages, and voice input.
     */
    readonly experimental_aiServices: PluginAiServices;
@@ -1222,8 +1220,8 @@ index cf8e9f2fe9..f3cf7887af 100644
 +   * hosts; product adapters validate the structural protocol before use.
 +   */
    /**
-    * The full BB SDK, bound to this server over loopback.
-    * Bind-gated: reading this before the host binds the SDK throws. The real
+    * Whether the bb experiment `key` is on (Settings → Experiments,
+    * `bb settings experiment <key>`). False for a key this bb does not know.
 diff --git a/packages/plugin-sdk/src/experimental-p6r-identity.ts b/packages/plugin-sdk/src/experimental-p6r-identity.ts
 new file mode 100644
 index 0000000000..82462047bc
@@ -1425,42 +1423,42 @@ index 0000000000..82462047bc
 +  subscribe(listener: (event: Event) => void): Subscription;
 +}
 diff --git a/packages/plugin-sdk/src/index.ts b/packages/plugin-sdk/src/index.ts
-index 4044b4bd72..983057e74b 100644
+index 7cfa637e6d..f7f5bed634 100644
 --- a/packages/plugin-sdk/src/index.ts
 +++ b/packages/plugin-sdk/src/index.ts
-@@ -10,6 +10,7 @@
- export * from "./app-contract.js";
- export * from "./backend-contract.js";
+@@ -31,6 +31,7 @@ export type {
+   PluginServerBridgeTurnSteerParams as experimental_PluginServerBridgeTurnSteerParams,
+ } from "./server-bridge-contract.js";
  export * from "./cli-spec.js";
 +export * from "./experimental-p6r-identity.js";
  export * from "./host-contract.js";
  export type * from "./json-value.js";
  export * from "./rpc-contract.js";
 diff --git a/packages/plugin-sdk/src/internal/host-policy.ts b/packages/plugin-sdk/src/internal/host-policy.ts
-index df13fdb21f..96137f2b3f 100644
+index 2ed50cdf3a..b8f6575954 100644
 --- a/packages/plugin-sdk/src/internal/host-policy.ts
 +++ b/packages/plugin-sdk/src/internal/host-policy.ts
-@@ -130,6 +130,7 @@ export const PLUGIN_PROVIDER_ENV_MAX_ENTRIES = 32;
+@@ -141,6 +141,7 @@ export const PLUGIN_PROVIDER_ENV_MAX_ENTRIES = 32;
  const pluginProviderEnvEntrySchema = z
    .object({
      name: z.string().regex(PLUGIN_PROVIDER_ENV_NAME_PATTERN),
-+    experimental_secret: z.boolean(),
++    experimental_secret: z.boolean().optional(),
      value: z.union([
        z.string(),
        z.object({ serverPath: z.string().startsWith("/") }).strict(),
 diff --git a/packages/plugin-sdk/src/internal/plugin-app-registration-collector.ts b/packages/plugin-sdk/src/internal/plugin-app-registration-collector.ts
-index 2084f7c58a..db50d4f60e 100644
+index e400c29fc6..323a885450 100644
 --- a/packages/plugin-sdk/src/internal/plugin-app-registration-collector.ts
 +++ b/packages/plugin-sdk/src/internal/plugin-app-registration-collector.ts
-@@ -33,6 +33,7 @@ import type {
+@@ -35,6 +35,7 @@ import type {
    ExperimentalIconRegistration,
    PluginSettingsSectionRegistration,
    PluginSidebarFooterActionRegistration,
 +  ExperimentalSidebarLayoutProviderRegistration,
    PluginSourceCodeRendererRegistration,
-   ExperimentalThreadContextSegmentRegistration,
-   ExperimentalThreadInfoRowRegistration,
-@@ -387,6 +388,7 @@ export interface CollectedPluginAppRegistrations {
+   ExperimentalThreadContextCardProps,
+   ExperimentalThreadContextItemBanner,
+@@ -622,6 +623,7 @@ export interface CollectedPluginAppRegistrations {
    pendingInteractions: PluginPendingInteractionRegistration[];
    sidebarFooterActions: PluginSidebarFooterActionRegistration[];
    experimentalSidebarFooterItems: CollectedExperimentalSidebarFooterItem[];
@@ -1468,7 +1466,7 @@ index 2084f7c58a..db50d4f60e 100644
    threadLists: PluginThreadListRegistration[];
    experimentalSidebarNavigations: CollectedSidebarNavigationRegistration[];
    threadHeaderActions: LegacyThreadHeaderActionRegistration[];
-@@ -535,6 +537,7 @@ export function collectPluginAppRegistrations(
+@@ -771,6 +773,7 @@ export function collectPluginAppRegistrations(
      pendingInteractions: [],
      sidebarFooterActions: [],
      experimentalSidebarFooterItems: [],
@@ -1476,7 +1474,7 @@ index 2084f7c58a..db50d4f60e 100644
      threadLists: [],
      experimentalSidebarNavigations: [],
      threadHeaderActions: [],
-@@ -579,6 +582,7 @@ export function collectPluginAppRegistrations(
+@@ -816,6 +819,7 @@ export function collectPluginAppRegistrations(
      composerPopup: new Set<string>(),
      pendingInteraction: new Set<string>(),
      sidebarFooterItem: new Set<string>(),
@@ -1484,7 +1482,7 @@ index 2084f7c58a..db50d4f60e 100644
      threadList: new Set<string>(),
      sidebarNavigation: new Set<string>(),
      sidebarHeader: new Set<string>(),
-@@ -1055,6 +1059,12 @@ export function collectPluginAppRegistrations(
+@@ -1298,6 +1302,12 @@ export function collectPluginAppRegistrations(
            ),
          );
        },
@@ -1498,7 +1496,7 @@ index 2084f7c58a..db50d4f60e 100644
          const kind = "slots.experimental_sidebarNavigation";
          const collectedRegistration = collectTitledComponent(
 diff --git a/packages/plugin-sdk/src/rpc-contract.ts b/packages/plugin-sdk/src/rpc-contract.ts
-index 77afb98cda..a1ddf80b37 100644
+index adda6b3478..8c165bc81c 100644
 --- a/packages/plugin-sdk/src/rpc-contract.ts
 +++ b/packages/plugin-sdk/src/rpc-contract.ts
 @@ -10,6 +10,8 @@ export interface PluginRpcValidationIssue {
@@ -1511,10 +1509,10 @@ index 77afb98cda..a1ddf80b37 100644
    "not_found",
    "conflict",
 diff --git a/packages/plugin-sdk/src/testing/__tests__/fake-plugin-host.test.ts b/packages/plugin-sdk/src/testing/__tests__/fake-plugin-host.test.ts
-index 9c81e7faa7..c19c17d895 100644
+index aefe9fd8ed..552f82d3a2 100644
 --- a/packages/plugin-sdk/src/testing/__tests__/fake-plugin-host.test.ts
 +++ b/packages/plugin-sdk/src/testing/__tests__/fake-plugin-host.test.ts
-@@ -2050,6 +2050,7 @@ describe("providers.experimental_contributeEnv", () => {
+@@ -1929,6 +1929,7 @@ describe("providers.experimental_contributeEnv", () => {
          {
            name: "PLUGIN_API_URL",
            value: { serverPath: "/plugins/auth-proxy/api" },
@@ -1522,7 +1520,7 @@ index 9c81e7faa7..c19c17d895 100644
            reason: "Route provider traffic through the plugin",
          },
        ];
-@@ -2065,6 +2066,7 @@ describe("providers.experimental_contributeEnv", () => {
+@@ -1944,6 +1945,7 @@ describe("providers.experimental_contributeEnv", () => {
        {
          name: "PLUGIN_API_URL",
          value: { serverPath: "/plugins/auth-proxy/api" },
@@ -1530,7 +1528,7 @@ index 9c81e7faa7..c19c17d895 100644
          reason: "Route provider traffic through the plugin",
        },
      ]);
-@@ -2117,6 +2119,7 @@ describe("providers.experimental_contributeEnv", () => {
+@@ -1996,6 +1998,7 @@ describe("providers.experimental_contributeEnv", () => {
        {
          name: "lowercase",
          value: "hidden",
@@ -1538,7 +1536,7 @@ index 9c81e7faa7..c19c17d895 100644
          reason: "invalid name",
        },
      ]);
-@@ -2130,14 +2133,32 @@ describe("providers.experimental_contributeEnv", () => {
+@@ -2009,14 +2012,34 @@ describe("providers.experimental_contributeEnv", () => {
          projectId: "project-1",
          hostId: "host-1",
        }),
@@ -1552,7 +1550,7 @@ index 9c81e7faa7..c19c17d895 100644
      );
    });
 +
-+  it("rejects missing credential classification instead of dropping the contribution", async () => {
++  it("accepts an unclassified contribution without dropping or logging it", async () => {
 +    const { bb, harness } = createFakePluginHost();
 +    bb.providers.experimental_contributeEnv("codex", () => [
 +      {
@@ -1567,7 +1565,9 @@ index 9c81e7faa7..c19c17d895 100644
 +        projectId: "project",
 +        hostId: "host",
 +      }),
-+    ).rejects.toThrow(/experimental_secret/);
++    ).resolves.toEqual([
++      expect.objectContaining({ name: "TOKEN", value: "synthetic-secret" }),
++    ]);
 +    expect(JSON.stringify(harness.inspection.logEntries)).not.toContain(
 +      "synthetic-secret",
 +    );
@@ -1576,7 +1576,7 @@ index 9c81e7faa7..c19c17d895 100644
  
  describe("experimental_aiServices.register", () => {
 diff --git a/packages/plugin-sdk/src/testing/fake-plugin-host.ts b/packages/plugin-sdk/src/testing/fake-plugin-host.ts
-index f23b951c2e..8f26f91420 100644
+index 8ae1bfd96d..d160ec325d 100644
 --- a/packages/plugin-sdk/src/testing/fake-plugin-host.ts
 +++ b/packages/plugin-sdk/src/testing/fake-plugin-host.ts
 @@ -1,3 +1,4 @@
@@ -1584,8 +1584,8 @@ index f23b951c2e..8f26f91420 100644
  import { experimental_PluginRpcCallError } from "../rpc-contract.js";
  import {
    rpcInvalidationTags,
-@@ -62,6 +63,10 @@ import { CronExpressionParser } from "cron-parser";
- import { Hono } from "hono";
+@@ -64,6 +65,10 @@ import { CronExpressionParser } from "cron-parser";
+ import { Hono, type Context } from "hono";
  import type {
    BbPluginApi,
 +  ExperimentalThreadFacetCardinality,
@@ -1595,7 +1595,7 @@ index f23b951c2e..8f26f91420 100644
    PluginAgentConfiguration,
    PluginAgentConfigurationContext,
    PluginAgentToolContext,
-@@ -107,6 +112,7 @@ import type {
+@@ -111,6 +116,7 @@ import type {
    PluginRealtime,
    PluginRpc,
    PluginServerApi,
@@ -1603,7 +1603,7 @@ index f23b951c2e..8f26f91420 100644
    PluginSettingDescriptors,
    PluginSettingValue,
    PluginSettings,
-@@ -1639,6 +1645,32 @@ function createFakePluginHostInternal(
+@@ -1706,6 +1712,32 @@ function createFakePluginHostInternal(
      },
    };
  
@@ -1634,9 +1634,9 @@ index f23b951c2e..8f26f91420 100644
 +  };
 +
    const bb: BbPluginApi = {
-     internal_DO_NOT_USE_recordPluginUse() {
+     experimental_experiment(key) {
        assertLive();
-@@ -1678,6 +1710,8 @@ function createFakePluginHostInternal(
+@@ -1749,6 +1781,8 @@ function createFakePluginHostInternal(
      server,
      hosts,
      experimental_aiServices,
@@ -1645,7 +1645,7 @@ index f23b951c2e..8f26f91420 100644
      get sdk() {
        assertLive();
        return sdk;
-@@ -1858,15 +1892,21 @@ function createFakePluginHostInternal(
+@@ -1950,15 +1984,21 @@ function createFakePluginHostInternal(
        assertLive();
        const resolve = providerEnvResolvers.get(providerId);
        if (resolve === undefined) return [];
@@ -1669,10 +1669,10 @@ index f23b951c2e..8f26f91420 100644
      },
      async resolveProviderEnvHealth(providerId, context) {
        assertLive();
-@@ -2054,7 +2094,14 @@ function createFakePluginHostInternal(
-       const app = new Hono();
-       app.on(route.method, route.path, async (context) => {
-         try {
+@@ -2153,7 +2193,14 @@ function createFakePluginHostInternal(
+             context,
+             init?.experimental_caller ?? { kind: "owner", serverHostId: null },
+           );
 -          return adoptHttpRouteResponse(await route.handler(context));
 +          return adoptHttpRouteResponse(
 +            await route.handler(context, {
@@ -1686,10 +1686,10 @@ index f23b951c2e..8f26f91420 100644
            const message = errorMessage(error);
            emitLog(
 diff --git a/packages/plugin-sdk/src/testing/fixtures.ts b/packages/plugin-sdk/src/testing/fixtures.ts
-index 00f8755044..7be6ea1609 100644
+index 65271c4208..4bf5d4c72a 100644
 --- a/packages/plugin-sdk/src/testing/fixtures.ts
 +++ b/packages/plugin-sdk/src/testing/fixtures.ts
-@@ -325,6 +325,7 @@ export function makeQueueEntry(
+@@ -346,6 +346,7 @@ export function makeQueueEntry(
      origin: null,
      originPluginId: null,
      initiator: "user",
@@ -1698,10 +1698,10 @@ index 00f8755044..7be6ea1609 100644
      threadId: "thread-1",
      content: [{ type: "text", text: "Queued turn", mentions: [] }],
 diff --git a/packages/sdk/src/areas/projects.ts b/packages/sdk/src/areas/projects.ts
-index b9bc51e1b3..06805c32c0 100644
+index 6cbae31967..60a7aea2ef 100644
 --- a/packages/sdk/src/areas/projects.ts
 +++ b/packages/sdk/src/areas/projects.ts
-@@ -642,7 +642,12 @@ export function createProjectsArea(args: CreateSdkAreaArgs): ProjectsArea {
+@@ -707,7 +707,12 @@ export function createProjectsArea(args: CreateSdkAreaArgs): ProjectsArea {
        return transport.readJson(
          transport.api.v1.projects[":id"]["machine-environment"].$post({
            param: { id: input.projectId },
@@ -1749,12 +1749,12 @@ index dfe9a45d42..f98b81de4f 100644
        return transport.readJson(
          transport.api.v1.system.attention.$get(
 diff --git a/packages/sdk/src/areas/threads.ts b/packages/sdk/src/areas/threads.ts
-index b4543638b1..c2385aadab 100644
+index ac52ed5bf2..5abb7f57d6 100644
 --- a/packages/sdk/src/areas/threads.ts
 +++ b/packages/sdk/src/areas/threads.ts
-@@ -39,6 +39,13 @@ import type {
-   ThreadCountResponse,
+@@ -42,6 +42,13 @@ import type {
    ThreadListResponse,
+   SidebarThreadPageResponse,
    ThreadMessageResponse,
 +  ThreadFacetParticipantsResponse,
 +  ThreadFacetQueryRequest,
@@ -1766,7 +1766,7 @@ index b4543638b1..c2385aadab 100644
    ThreadRunningResponse,
    ThreadOpenResponse,
    ThreadPaneAction,
-@@ -124,6 +131,32 @@ export interface ThreadListArgs {
+@@ -149,6 +156,32 @@ export interface ThreadListArgs {
    unsectioned?: boolean;
  }
  
@@ -1796,10 +1796,10 @@ index b4543638b1..c2385aadab 100644
 +export type ExperimentalThreadExecutionApplyResponse =
 +  ExperimentalThreadExecutionApplyWireResponse;
 +
- export interface ThreadSearchArgs extends ThreadSearchQuery {
-   signal?: AbortSignal;
- }
-@@ -185,6 +218,8 @@ export type ThreadCountResult = ThreadCountResponse;
+ export interface ThreadSearchArgs extends Omit<
+   ThreadSearchQuery,
+   "limitPerGroup"
+@@ -218,6 +251,8 @@ export type ThreadCountResult = ThreadCountResponse;
   */
  export type ThreadRunningResult = ThreadRunningResponse;
  export type ThreadListResult = ThreadListResponse;
@@ -1808,9 +1808,9 @@ index b4543638b1..c2385aadab 100644
  export type ThreadSearchResult = ThreadSearchResponse;
  export type ThreadMessageResult = ThreadMessageResponse;
  export type ThreadResolveMentionsResult = ResolveThreadMentionsResponse;
-@@ -749,6 +784,16 @@ export interface ThreadsArea {
-   queue: ThreadQueueArea;
-   interactions: ThreadInteractionsArea;
+@@ -892,6 +927,16 @@ export interface ThreadsArea {
+    * which is how to read the status of many threads at once.
+    */
    list(args: ThreadListArgs): Promise<ThreadListResult>;
 +  queryFacets(args?: ThreadFacetQueryArgs): Promise<ThreadFacetQueryResult>;
 +  experimental_preflightExecutionOverrides(
@@ -1825,7 +1825,7 @@ index b4543638b1..c2385aadab 100644
    listRunning(args?: { signal?: AbortSignal }): Promise<ThreadRunningResult>;
    markRead(args: ThreadActionArgs): Promise<ThreadReadStateResult>;
    markUnread(args: ThreadActionArgs): Promise<ThreadReadStateResult>;
-@@ -1579,6 +1624,60 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
+@@ -1830,6 +1875,60 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
          ),
        );
      },
@@ -1908,10 +1908,10 @@ index c84c9e683b..e482017cd2 100644
      onerror: null,
      onmessage: null,
 diff --git a/packages/sdk/test/public-types.test.ts b/packages/sdk/test/public-types.test.ts
-index 733f58ae42..f825467ec6 100644
+index 9c58e2fca7..1fe556e178 100644
 --- a/packages/sdk/test/public-types.test.ts
 +++ b/packages/sdk/test/public-types.test.ts
-@@ -375,6 +375,7 @@ type ExpectedSystemKey =
+@@ -377,6 +377,7 @@ type ExpectedSystemKey =
    | "machineEnvironment"
    | "replaceMachineEnvironment"
    | "aiServices"
@@ -1919,7 +1919,7 @@ index 733f58ae42..f825467ec6 100644
    | "attention"
    | "cliSkillsStatus"
    | "config"
-@@ -430,7 +431,10 @@ type ExpectedThreadsKey =
+@@ -433,7 +434,10 @@ type ExpectedThreadsKey =
    | "defaultExecutionOptions"
    | "delete"
    | "editMessage"
@@ -1930,7 +1930,7 @@ index 733f58ae42..f825467ec6 100644
    | "fork"
    | "get"
    | "interactions"
-@@ -445,6 +449,7 @@ type ExpectedThreadsKey =
+@@ -448,6 +452,7 @@ type ExpectedThreadsKey =
    | "pin"
    | "promptHistory"
    | "queue"
@@ -1971,10 +1971,10 @@ index 0000000000..23ede34163
 +  });
 +});
 diff --git a/packages/sdk/test/sdk.test.ts b/packages/sdk/test/sdk.test.ts
-index 838f5eeb9f..607306c37b 100644
+index 9855b31653..d74a936781 100644
 --- a/packages/sdk/test/sdk.test.ts
 +++ b/packages/sdk/test/sdk.test.ts
-@@ -362,6 +362,109 @@ describe("@bb/sdk", () => {
+@@ -363,6 +363,109 @@ describe("@bb/sdk", () => {
      ]);
    });
  
@@ -2130,7 +2130,7 @@ index 3570b4d2f8..7addd7e65d 100644
    typeof machineEnvironmentVariableSchema
  >;
 diff --git a/packages/server-contract/src/api/system.ts b/packages/server-contract/src/api/system.ts
-index 1fb24bfdd2..3acbb82024 100644
+index 4081c0c890..55c38a666b 100644
 --- a/packages/server-contract/src/api/system.ts
 +++ b/packages/server-contract/src/api/system.ts
 @@ -1,3 +1,4 @@
@@ -2138,7 +2138,7 @@ index 1fb24bfdd2..3acbb82024 100644
  import { rejectMultipleWorkspaceSelectors } from "./shared.js";
  import { z } from "zod";
  import { operationResponseSchema } from "./operation.js";
-@@ -899,3 +900,14 @@ export const desktopQuitStatusSchema = z.object({
+@@ -897,3 +898,14 @@ export const desktopQuitStatusSchema = z.object({
    runningAgentCount: z.number().int().nonnegative(),
  });
  export type DesktopQuitStatus = z.infer<typeof desktopQuitStatusSchema>;
@@ -2154,7 +2154,7 @@ index 1fb24bfdd2..3acbb82024 100644
 +]);
 +export type P6rIdentityResponse = z.infer<typeof p6rIdentityResponseSchema>;
 diff --git a/packages/server-contract/src/api/threads.ts b/packages/server-contract/src/api/threads.ts
-index e277e79eb3..d5dbb27640 100644
+index acc5fc87f8..d80590fd6f 100644
 --- a/packages/server-contract/src/api/threads.ts
 +++ b/packages/server-contract/src/api/threads.ts
 @@ -34,6 +34,9 @@ import {
@@ -2166,10 +2166,10 @@ index e277e79eb3..d5dbb27640 100644
 +  threadFacetTypeIdSchema,
    threadVisibilitySchema,
    threadWithRuntimeSchema,
- } from "@bb/domain";
-@@ -516,6 +519,330 @@ export type SendQueuedMessageResponse = z.infer<
- export const threadListResponseSchema = z.array(threadListEntrySchema);
- export type ThreadListResponse = z.infer<typeof threadListResponseSchema>;
+   threadWorkEnvironmentIdsSchema,
+@@ -571,6 +574,330 @@ export type SidebarThreadPageResponse = z.infer<
+   typeof sidebarThreadPageResponseSchema
+ >;
  
 +export const experimentalThreadExecutionModelSourceSchema = z.enum([
 +  "thread-override",
@@ -2499,7 +2499,7 @@ index e277e79eb3..d5dbb27640 100644
    .object({
      threadIds: z.array(rawThreadIdSchema).max(THREAD_MENTION_RESOLVE_MAX_IDS),
 diff --git a/packages/server-contract/src/public-api.ts b/packages/server-contract/src/public-api.ts
-index 61e7787787..596b9e928d 100644
+index ee29f01f1d..95679e7d17 100644
 --- a/packages/server-contract/src/public-api.ts
 +++ b/packages/server-contract/src/public-api.ts
 @@ -1,3 +1,9 @@
@@ -2520,10 +2520,10 @@ index 61e7787787..596b9e928d 100644
  import type { Hono } from "hono";
  import {
    type AppTheme,
-@@ -391,6 +398,10 @@ import {
-   threadGetQuerySchema,
-   threadCountQuerySchema,
+@@ -399,6 +406,10 @@ import {
    threadListQuerySchema,
+   sidebarBootstrapQuerySchema,
+   sidebarThreadPageQuerySchema,
 +  threadFacetParticipantsQuerySchema,
 +  threadFacetQueryRequestSchema,
 +  experimentalThreadExecutionPreflightRequestSchema,
@@ -2531,7 +2531,7 @@ index 61e7787787..596b9e928d 100644
    threadOpenRequestSchema,
    threadPaneActionRequestSchema,
    threadSearchQuerySchema,
-@@ -1393,6 +1404,39 @@ export const publicApiRoutes = {
+@@ -1520,6 +1531,39 @@ export const publicApiRoutes = {
        ),
        response: jsonResponse<ThreadListResponse>(),
      }),
@@ -2571,7 +2571,7 @@ index 61e7787787..596b9e928d 100644
      /**
       * Grouped `SELECT count(*)` over threads. Exists because a plugin gate
       * that limits concurrency must count without loading: `threads.list`
-@@ -2048,6 +2092,12 @@ export const publicApiRoutes = {
+@@ -2195,6 +2239,12 @@ export const publicApiRoutes = {
        ),
        response: jsonResponse<MachineEnvironmentList>(),
      }),
@@ -2585,7 +2585,7 @@ index 61e7787787..596b9e928d 100644
        path: "/system/attention",
        method: "get",
 diff --git a/packages/server-contract/src/thread-timeline.ts b/packages/server-contract/src/thread-timeline.ts
-index b68eef46cc..e26857006c 100644
+index 21a15b260c..2f5c02375e 100644
 --- a/packages/server-contract/src/thread-timeline.ts
 +++ b/packages/server-contract/src/thread-timeline.ts
 @@ -1,3 +1,4 @@
@@ -2603,7 +2603,7 @@ index b68eef46cc..e26857006c 100644
      senderThreadId: z.string().nullable(),
      systemMessageKind: systemMessageKindSchema,
 diff --git a/packages/server-contract/test/contract.test.ts b/packages/server-contract/test/contract.test.ts
-index 9c0898991d..9592438472 100644
+index 4e85b9047d..2603d1b4f1 100644
 --- a/packages/server-contract/test/contract.test.ts
 +++ b/packages/server-contract/test/contract.test.ts
 @@ -1,4 +1,7 @@
@@ -2615,16 +2615,7 @@ index 9c0898991d..9592438472 100644
  import { readFileSync } from "node:fs";
  import { fileURLToPath } from "node:url";
  import ts from "typescript";
-@@ -46,7 +49,7 @@ interface OptionalServerFieldGroup {
-   reason: string;
- }
- 
--const OPTIONAL_SERVER_FIELD_GROUP_LIMIT = 46;
-+const OPTIONAL_SERVER_FIELD_GROUP_LIMIT = 47;
- 
- const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
-   {
-@@ -577,6 +580,20 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
+@@ -585,6 +588,20 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
        "Timeline deltas carry rowOrder only when membership or ordering changed, and patchRows only when a row the base window holds changed.",
      fields: ["timelineDeltaSchema.rowOrder", "timelineDeltaSchema.patchRows"],
    },
@@ -2645,7 +2636,7 @@ index 9c0898991d..9592438472 100644
    {
      reason:
        "Uploaded attachments may omit mime type when the client could not determine one. A source project is present only while an uploaded attachment still belongs to a different project, and a machine only on an absolute-path attachment from prompt history or a draft; the server checks and strips both, and destination-relative and legacy references omit them.",
-@@ -2032,6 +2049,113 @@ describe("server-contract clients", () => {
+@@ -2025,6 +2042,113 @@ describe("server-contract clients", () => {
      });
    });
  
@@ -2760,10 +2751,10 @@ index 9c0898991d..9592438472 100644
      const optionalFieldPaths = collectOptionalFieldPaths({
        apiErrorSchema: contract.apiErrorSchema,
 diff --git a/packages/test-helpers/src/domain-fixtures.ts b/packages/test-helpers/src/domain-fixtures.ts
-index b195e2854e..d6f4752097 100644
+index a822a341bf..e68980f924 100644
 --- a/packages/test-helpers/src/domain-fixtures.ts
 +++ b/packages/test-helpers/src/domain-fixtures.ts
-@@ -217,6 +217,7 @@ export function makeThreadQueuedMessage(
+@@ -226,6 +226,7 @@ export function makeThreadQueuedMessage(
      origin: null,
      originPluginId: null,
      initiator: "user",
@@ -2772,10 +2763,10 @@ index b195e2854e..d6f4752097 100644
      threadId: "thr_test",
      content: [{ type: "text", text: "Queued message", mentions: [] }],
 diff --git a/packages/thread-view/src/build-thread-timeline.ts b/packages/thread-view/src/build-thread-timeline.ts
-index 4849191051..d4a6b4d977 100644
+index 2cff252a15..e382d45baa 100644
 --- a/packages/thread-view/src/build-thread-timeline.ts
 +++ b/packages/thread-view/src/build-thread-timeline.ts
-@@ -547,6 +547,8 @@ function convertMessage(
+@@ -588,6 +588,8 @@ function convertMessage(
            attachments: toConversationAttachments(message.attachments),
            initiator: message.initiator,
            senderThreadId: message.senderThreadId,
@@ -2784,7 +2775,7 @@ index 4849191051..d4a6b4d977 100644
            systemMessageKind: message.systemMessageKind,
            systemMessageSubject: message.systemMessageSubject,
            turnRequest: message.turnRequest,
-@@ -916,6 +918,8 @@ function convertSteerMessage(
+@@ -970,6 +972,8 @@ function convertSteerMessage(
      attachments: toConversationAttachments(message.attachments),
      initiator: message.initiator,
      senderThreadId: message.senderThreadId,
@@ -2794,15 +2785,15 @@ index 4849191051..d4a6b4d977 100644
      systemMessageSubject: message.systemMessageSubject,
      turnRequest: message.turnRequest,
 diff --git a/packages/thread-view/src/event-projection-message.ts b/packages/thread-view/src/event-projection-message.ts
-index 591f56bc39..8cad77c372 100644
+index 9fa04c4aa5..30b3a8d3d4 100644
 --- a/packages/thread-view/src/event-projection-message.ts
 +++ b/packages/thread-view/src/event-projection-message.ts
 @@ -1,3 +1,4 @@
 +import type { P6rMessageAuthor } from "@bb/domain";
  import type {
    BackgroundTaskStatus,
-   BackgroundTaskUsage,
-@@ -99,6 +100,8 @@ export interface EventProjectionTurnRequest {
+   BackgroundScriptSnapshot,
+@@ -101,6 +102,8 @@ export interface EventProjectionTurnRequest {
  }
  
  export interface EventProjectionUserMessage extends EventProjectionMessageBase {

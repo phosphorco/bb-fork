@@ -1,11 +1,89 @@
-From c67597d02e3d7b001949e4ea7c523890e13479d7 Mon Sep 17 00:00:00 2001
+From a811eee7ba0afba89cba92465b05834890c8f17c Mon Sep 17 00:00:00 2001
 From: Cole Lawrence <cole@colelawrence.com>
 Date: Fri, 13 Nov 2026 20:23:59 -0300
 Subject: [PATCH] Trusted authorship and dispatch
 
+---
+ apps/server/src/db.ts                         |    8 +-
+ apps/server/src/routes/threads/actions.ts     |   43 +-
+ apps/server/src/routes/threads/base.ts        |   73 +-
+ .../src/services/p6r/external-contribution.ts |   84 +
+ .../src/services/p6r/identity-protocol.ts     |  632 ++++++++
+ .../src/services/p6r/invocation-registry.ts   |  202 +++
+ .../src/services/p6r/native-acceptance.ts     |  144 ++
+ .../src/services/p6r/native-authorship.ts     |   94 ++
+ .../server/src/services/p6r/native-request.ts |   93 ++
+ .../services/p6r/participant-projection.ts    |  286 ++++
+ .../src/services/p6r/provider-admission.ts    |  380 +++++
+ .../src/services/p6r/provider-contract.ts     |   39 +
+ .../src/services/p6r/provider-registry.ts     |  299 ++++
+ .../src/services/p6r/receipt-outcome.ts       |   45 +
+ .../services/p6r/tool-correlation-registry.ts |  132 ++
+ .../threads/child-thread-notifications.ts     |   10 +
+ .../src/services/threads/dispatch-attempt.ts  |  183 ++-
+ .../src/services/threads/queue-waits.ts       |    6 +
+ .../src/services/threads/queued-messages.ts   |  206 ++-
+ .../src/services/threads/thread-create.ts     |   32 +-
+ .../services/threads/thread-edit-message.ts   |    7 +
+ .../src/services/threads/thread-events.ts     |   29 +
+ .../threads/thread-execution-batch.ts         |  479 ++++++
+ .../threads/thread-execution-override.ts      |   21 +-
+ .../services/threads/thread-facet-query.ts    |  683 +++++++++
+ .../src/services/threads/thread-fork.ts       |    3 +
+ .../services/threads/thread-provisioning.ts   |  138 +-
+ .../threads/thread-queued-messages.ts         |   54 +-
+ .../threads/thread-runtime-display.ts         |   14 +
+ .../services/threads/thread-send-request.ts   |    4 +
+ .../src/services/threads/thread-send.ts       |  161 +-
+ .../services/threads/thread-turn-dispatch.ts  |   14 +
+ .../services/p6r/contribution-lookup.test.ts  |  224 +++
+ .../p6r/external-contribution.test.ts         |  596 ++++++++
+ .../services/p6r/identity-protocol.test.ts    |  962 ++++++++++++
+ .../services/p6r/invocation-registry.test.ts  |  157 ++
+ .../p6r/mention-target-service-paths.test.ts  |  300 ++++
+ .../test/services/p6r/mention-targets.test.ts |  194 +++
+ .../services/p6r/native-acceptance.test.ts    |  993 ++++++++++++
+ .../p6r/native-message-authorship.test.ts     | 1351 +++++++++++++++++
+ .../p6r/participant-watermarks.test.ts        |  298 ++++
+ .../services/p6r/provider-admission.test.ts   |  251 +++
+ .../services/p6r/provider-registry.test.ts    |  279 ++++
+ .../threads/test-fault-barriers.test.ts       |  409 +++++
+ .../threads/thread-execution-batch.test.ts    |  118 ++
+ .../threads/thread-execution-override.test.ts |   24 +
+ .../threads/thread-queued-messages.test.ts    |  175 +++
+ .../threads/thread-runtime-display.test.ts    |   45 +
+ 48 files changed, 10844 insertions(+), 130 deletions(-)
+ create mode 100644 apps/server/src/services/p6r/external-contribution.ts
+ create mode 100644 apps/server/src/services/p6r/identity-protocol.ts
+ create mode 100644 apps/server/src/services/p6r/invocation-registry.ts
+ create mode 100644 apps/server/src/services/p6r/native-acceptance.ts
+ create mode 100644 apps/server/src/services/p6r/native-authorship.ts
+ create mode 100644 apps/server/src/services/p6r/native-request.ts
+ create mode 100644 apps/server/src/services/p6r/participant-projection.ts
+ create mode 100644 apps/server/src/services/p6r/provider-admission.ts
+ create mode 100644 apps/server/src/services/p6r/provider-contract.ts
+ create mode 100644 apps/server/src/services/p6r/provider-registry.ts
+ create mode 100644 apps/server/src/services/p6r/receipt-outcome.ts
+ create mode 100644 apps/server/src/services/p6r/tool-correlation-registry.ts
+ create mode 100644 apps/server/src/services/threads/thread-execution-batch.ts
+ create mode 100644 apps/server/src/services/threads/thread-facet-query.ts
+ create mode 100644 apps/server/test/services/p6r/contribution-lookup.test.ts
+ create mode 100644 apps/server/test/services/p6r/external-contribution.test.ts
+ create mode 100644 apps/server/test/services/p6r/identity-protocol.test.ts
+ create mode 100644 apps/server/test/services/p6r/invocation-registry.test.ts
+ create mode 100644 apps/server/test/services/p6r/mention-target-service-paths.test.ts
+ create mode 100644 apps/server/test/services/p6r/mention-targets.test.ts
+ create mode 100644 apps/server/test/services/p6r/native-acceptance.test.ts
+ create mode 100644 apps/server/test/services/p6r/native-message-authorship.test.ts
+ create mode 100644 apps/server/test/services/p6r/participant-watermarks.test.ts
+ create mode 100644 apps/server/test/services/p6r/provider-admission.test.ts
+ create mode 100644 apps/server/test/services/p6r/provider-registry.test.ts
+ create mode 100644 apps/server/test/services/threads/test-fault-barriers.test.ts
+ create mode 100644 apps/server/test/services/threads/thread-execution-batch.test.ts
+ create mode 100644 apps/server/test/services/threads/thread-queued-messages.test.ts
 
 diff --git a/apps/server/src/db.ts b/apps/server/src/db.ts
-index 53e98c0d9d..5b4413d8dd 100644
+index 53e98c0d9d..432265532e 100644
 --- a/apps/server/src/db.ts
 +++ b/apps/server/src/db.ts
 @@ -14,6 +14,7 @@ import {
@@ -16,28 +94,34 @@ index 53e98c0d9d..5b4413d8dd 100644
  
  type InitDbLogger = MigrationWarningLogger &
    SlowDbQueryLogger &
-@@ -54,6 +55,7 @@ export function initDb(
+@@ -53,7 +54,12 @@ export function initDb(
+         "Cannot migrate legacy automations without dataDir and logger; refusing to drop kernel automation rows before exporting them for the automations plugin",
        );
      }
-     migrate(db, { logger: options.logger });
+-    migrate(db, { logger: options.logger });
++    migrate(db, {
++      logger: options.logger,
++      onPhase: (phase, durationMs) =>
++        options.logger?.info({ phase, durationMs }, "Database migration phase"),
++    });
 +    migrateP6rSidecars(db);
      ensurePersonalProject(db);
    } catch (error) {
      db.$client.close();
 diff --git a/apps/server/src/routes/threads/actions.ts b/apps/server/src/routes/threads/actions.ts
-index 61c20d881c..963a083dcb 100644
+index af1df331d1..46ce0ba316 100644
 --- a/apps/server/src/routes/threads/actions.ts
 +++ b/apps/server/src/routes/threads/actions.ts
-@@ -3,6 +3,8 @@ import {
-   operationInProgress,
+@@ -4,6 +4,8 @@ import {
  } from "../../services/lib/operation-response.js";
  import { refreshProviderRetirement } from "../../services/environments/environment-engine.js";
+ import { refreshThreadOwnedRetirement } from "../../services/threads/thread-environment-providers.js";
 +import { captureP6rNativeAuthors } from "../../services/p6r/native-authorship.js";
 +import { getP6rNativeAuthorship } from "../../services/p6r/native-request.js";
  import {
    deleteQueuedThreadMessage,
    getEnvironment,
-@@ -68,6 +70,10 @@ import {
+@@ -73,6 +75,10 @@ import {
  import { acceptThreadSendRequest } from "../../services/threads/thread-send-request.js";
  import { editThreadMessage } from "../../services/threads/thread-edit-message.js";
  import { clearThreadContext } from "../../services/threads/thread-context-clear.js";
@@ -48,28 +132,39 @@ index 61c20d881c..963a083dcb 100644
  import {
    buildExecutionOptions,
    dispatchThreadUnarchiveCommand,
-@@ -228,7 +234,11 @@ export function registerThreadActionRoutes(
-   post(routes.send, async (context, payload) => {
-     const thread = requirePublicThread(deps.db, context.req.param("id"));
-     return context.json(
--      await acceptThreadSendRequest(deps, { payload, thread }),
-+      await acceptThreadSendRequest(deps, {
-+        payload,
-+        thread,
-+        p6rAuthorship: await getP6rNativeAuthorship(context),
-+      }),
-     );
-   });
- 
-@@ -238,6 +248,7 @@ export function registerThreadActionRoutes(
+@@ -244,6 +250,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
+       }),
+     };
+     const senderUserId = getRequestUser(context);
++    const p6rAuthorship = await getP6rNativeAuthorship(context);
+     const key = context.req.header(IDEMPOTENCY_KEY_HEADER);
+     if (key === undefined) {
+       return context.json(
+@@ -251,6 +258,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
+           payload: attributedPayload,
+           senderUserId,
+           thread,
++          p6rAuthorship,
+         }),
+       );
+     }
+@@ -261,6 +269,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
+         payload: attributedPayload,
+         senderUserId,
+         thread,
++        p6rAuthorship,
+       });
+       keyedSends.set(id, result);
+       result.then(
+@@ -282,6 +291,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
        thread,
      });
      const result = await editThreadMessage(deps, {
 +      p6rAuthorship: await getP6rNativeAuthorship(context),
        environment,
        payload,
-       thread,
-@@ -248,13 +259,17 @@ export function registerThreadActionRoutes(
+       senderUserId: getRequestUser(context),
+@@ -293,7 +303,10 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
    post(routes.retry, async (context, payload) => {
      const thread = requirePublicThread(deps.db, context.req.param("id"));
      ensureThreadIsWritable(thread);
@@ -81,14 +176,15 @@ index 61c20d881c..963a083dcb 100644
      return context.json(result);
    });
  
-   post(routes.createQueuedMessage, async (context, payload) => {
-     const thread = requirePublicThread(deps.db, context.req.param("id"));
+@@ -305,6 +318,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
+       { senderThreadId: payload.senderThreadId, originPluginId: undefined },
+     );
      const queuedMessage = await createQueuedMessageForThread(deps, {
 +      p6rAuthorship: await getP6rNativeAuthorship(context),
-       payload,
+       payload: { ...payload, senderThreadId },
+       senderUserId: getRequestUser(context),
        thread,
-     });
-@@ -353,11 +368,26 @@ export function registerThreadActionRoutes(
+@@ -404,11 +418,26 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
        request: payload,
        thread,
      });
@@ -115,7 +211,7 @@ index 61c20d881c..963a083dcb 100644
        expectedUpdatedAt: payload.expectedUpdatedAt,
        id: context.req.param("queuedMessageId"),
        threadId: thread.id,
-@@ -436,6 +466,11 @@ export function registerThreadActionRoutes(
+@@ -487,6 +516,11 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
        deps.db,
        deps.hub,
        context.req.param("queuedMessageId"),
@@ -127,32 +223,33 @@ index 61c20d881c..963a083dcb 100644
      );
      if (!deleted) {
        throw new ApiError(404, "invalid_request", "Queued message not found");
-@@ -472,7 +507,11 @@ export function registerThreadActionRoutes(
+@@ -523,7 +557,12 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
  
    post(routes.compact, async (context) => {
      const thread = requirePublicThread(deps.db, context.req.param("id"));
--    await compactThreadContext(deps, thread);
+-    await compactThreadContext(deps, thread, getRequestUser(context));
 +    await compactThreadContext(
 +      deps,
 +      thread,
++      getRequestUser(context),
 +      captureP6rNativeAuthors(await getP6rNativeAuthorship(context), 1),
 +    );
      return context.json(operationInProgress());
    });
  
 diff --git a/apps/server/src/routes/threads/base.ts b/apps/server/src/routes/threads/base.ts
-index e06252854b..b04a150d37 100644
+index a58ac225c2..deb8d97efa 100644
 --- a/apps/server/src/routes/threads/base.ts
 +++ b/apps/server/src/routes/threads/base.ts
-@@ -2,6 +2,7 @@ import { operationComplete } from "../../services/lib/operation-response.js";
- import { countUnarchivedThreadDescendants } from "../../services/threads/thread-archive.js";
+@@ -3,6 +3,7 @@ import { countUnarchivedThreadDescendants } from "../../services/threads/thread-
  import { listThreadCascades } from "../../services/threads/thread-cascade.js";
+ import { readSidebarThreadPage } from "../../services/threads/sidebar-thread-page.js";
  import { cancelAbandonedProviderCreations } from "../../services/threads/thread-environment-providers.js";
 +import { getP6rNativeAuthorship } from "../../services/p6r/native-request.js";
  import {
    THREAD_SEARCH_LIMIT_PER_GROUP_DEFAULT,
    THREAD_SEARCH_LIMIT_PER_GROUP_MAX,
-@@ -50,6 +51,7 @@ import type { AppDeps } from "../../types.js";
+@@ -51,6 +52,7 @@ import type { AppDeps } from "../../types.js";
  import { ApiError } from "../../errors.js";
  import {
    parseInteger,
@@ -160,7 +257,7 @@ index e06252854b..b04a150d37 100644
    parsePaginationQuery,
  } from "../../services/lib/validation.js";
  import {
-@@ -71,7 +73,15 @@ import { assertValidParentThread } from "../../services/threads/thread-parent.js
+@@ -77,7 +79,15 @@ import { assertValidParentThread } from "../../services/threads/thread-parent.js
  import { handleThreadOwnershipChange } from "../../services/threads/thread-ownership.js";
  import { applyThreadExecutionOverride } from "../../services/threads/thread-execution-override.js";
  import { applyThreadSessionOptionPatch } from "../../services/threads/thread-session-options.js";
@@ -176,7 +273,7 @@ index e06252854b..b04a150d37 100644
  
  function parseThreadIncludes(query: ThreadGetQuery): Set<ThreadIncludeOption> {
    const includes = new Set<ThreadIncludeOption>();
-@@ -350,6 +360,38 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
+@@ -365,6 +375,38 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
      );
    });
  
@@ -215,18 +312,28 @@ index e06252854b..b04a150d37 100644
    get(routes.search, (context, query) => {
      const searchQuery = query.query.trim();
      if (countNonWhitespaceChars(searchQuery) < 2) {
-@@ -398,15 +440,23 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
+@@ -413,22 +455,29 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
      if (payload.sectionId) {
        requireThreadSection(deps, payload.sectionId);
      }
 -    const thread = await createThreadFromRequest(deps, {
 -      ...payload,
+-      ...attributeToVerifiedCaller(deps.logger, getRequestSource(context), {
+-        senderThreadId: payload.senderThreadId,
+-        originPluginId: payload.originPluginId,
+-      }),
+-      createdByUserId: getRequestUser(context),
 -      origin: payload.origin,
 -    });
 +    const thread = await createThreadFromRequest(
 +      deps,
 +      {
 +        ...payload,
++        ...attributeToVerifiedCaller(deps.logger, getRequestSource(context), {
++          senderThreadId: payload.senderThreadId,
++          originPluginId: payload.originPluginId,
++        }),
++        createdByUserId: getRequestUser(context),
 +        origin: payload.origin,
 +      },
 +      { p6rAuthorship: await getP6rNativeAuthorship(context) },
@@ -235,10 +342,13 @@ index e06252854b..b04a150d37 100644
    });
  
    post(routes.fork, async (context, payload) => {
--    const thread = await createThreadForkFromRequest(deps, payload);
+-    const thread = await createThreadForkFromRequest(deps, payload, {
+-      createdByUserId: getRequestUser(context),
+-    });
 +    const thread = await createThreadForkFromRequest(
 +      deps,
 +      payload,
++      { createdByUserId: getRequestUser(context) },
 +      await getP6rNativeAuthorship(context),
 +    );
      return context.json(toThreadResponseFromThread(deps, { thread }), 201);
@@ -1182,13 +1292,13 @@ index 0000000000..6a5640c511
 +}
 diff --git a/apps/server/src/services/p6r/native-acceptance.ts b/apps/server/src/services/p6r/native-acceptance.ts
 new file mode 100644
-index 0000000000..e37f2b64e4
+index 0000000000..af332082cb
 --- /dev/null
 +++ b/apps/server/src/services/p6r/native-acceptance.ts
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,144 @@
 +import { p6rExternalContributionAuthor } from "./external-contribution.js";
 +import { projectP6rParticipantsInTransaction } from "./participant-projection.js";
-+import { getThread, type DbConnection } from "@bb/db";
++import { getOwnerUserId, getThread, type DbConnection } from "@bb/db";
 +import { promptInputSchema, type P6rMessageAuthor, type JsonObject, type JsonValue, type PromptInput, type Thread } from "@bb/domain";
 +import type { SendMessageRequest } from "@bb/server-contract";
 +import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
@@ -1267,6 +1377,9 @@ index 0000000000..e37f2b64e4
 +        if (options.deps === undefined) return rejected("unavailable", "Native P6r pending-thread acceptance dependencies are unavailable");
 +        await attemptDispatch(options.deps, {
 +          p6rAuthors,
++          // External P6r contributions act for the bb owner, like upstream's
++          // unverified requests; P6r authorship carries the actual person.
++          senderUserId: getOwnerUserId(options.deps.db),
 +          thread,
 +          payload,
 +          source: { kind: "inline" },
@@ -1313,7 +1426,7 @@ index 0000000000..e37f2b64e4
 +      else {
 +        if (options.deps === undefined) return rejected("unavailable", "Native P6r acceptance dependencies are unavailable");
 +        const environment = await requireThreadCommandEnvironment(options.deps, { thread });
-+        await sendThreadMessage(options.deps, { originPluginId: null, p6rAuthors, afterAppendInTransaction, beforeAppendInTransaction, environment, payload, thread, trigger: "user" });
++        await sendThreadMessage(options.deps, { originPluginId: null, senderUserId: getOwnerUserId(options.deps.db), p6rAuthors, afterAppendInTransaction, beforeAppendInTransaction, environment, payload, thread, trigger: "user" });
 +      }
 +    } catch (error) {
 +      if (error instanceof ExistingP6rOperation) return p6rOutcomeFromStoredReceipt(error.receipt);
@@ -2744,7 +2857,7 @@ index 0000000000..27054cfe96
 +  return serverToolCorrelationRegistry;
 +}
 diff --git a/apps/server/src/services/threads/child-thread-notifications.ts b/apps/server/src/services/threads/child-thread-notifications.ts
-index e83db67f43..15f7011022 100644
+index 3c29766c77..2b0c91a012 100644
 --- a/apps/server/src/services/threads/child-thread-notifications.ts
 +++ b/apps/server/src/services/threads/child-thread-notifications.ts
 @@ -13,6 +13,10 @@ import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
@@ -2758,7 +2871,7 @@ index e83db67f43..15f7011022 100644
  import {
    buildParentSystemInputFromTemplateSlot,
    buildParentSystemThreadMention,
-@@ -485,6 +489,12 @@ export async function queueChildThreadTurnNotificationBestEffort(
+@@ -533,6 +537,12 @@ export async function queueChildThreadTurnNotificationBestEffort(
    args: QueueChildThreadTurnNotificationArgs,
  ): Promise<void> {
    try {
@@ -2772,7 +2885,7 @@ index e83db67f43..15f7011022 100644
    } catch (error) {
      deps.logger.error(
 diff --git a/apps/server/src/services/threads/dispatch-attempt.ts b/apps/server/src/services/threads/dispatch-attempt.ts
-index 822213e0ed..9da11f1d21 100644
+index a0387da852..7554221bc9 100644
 --- a/apps/server/src/services/threads/dispatch-attempt.ts
 +++ b/apps/server/src/services/threads/dispatch-attempt.ts
 @@ -6,6 +6,11 @@ import {
@@ -2796,7 +2909,7 @@ index 822213e0ed..9da11f1d21 100644
    type RunningThreadRow,
    FORK_HISTORY_COPY_MARK,
  } from "@bb/db";
-@@ -75,8 +82,10 @@ import {
+@@ -80,8 +87,10 @@ import {
  import { requireThreadCommandEnvironment } from "./thread-command-environment.js";
  import { assertThreadHostAcceptsWork } from "./thread-host-admission.js";
  import {
@@ -2807,7 +2920,7 @@ index 822213e0ed..9da11f1d21 100644
  } from "./thread-provisioning.js";
  import {
    threadForkDescriptorSchema,
-@@ -98,6 +107,7 @@ import {
+@@ -103,6 +112,7 @@ import {
    formatAgentThreadInput,
    resolveMessageSenderThreadId,
    sendThreadMessage,
@@ -2815,7 +2928,7 @@ index 822213e0ed..9da11f1d21 100644
    type SendThreadMessageTransactionPreflight,
  } from "./thread-send.js";
  import {
-@@ -109,6 +119,9 @@ import { restoreInterruptedThreadStartupRequest } from "./thread-provisioning.js
+@@ -114,6 +124,9 @@ import { restoreInterruptedThreadStartupRequest } from "./thread-provisioning.js
  import { markTurnTraceSpan } from "../system/turn-trace.js";
  
  export const pendingThreadStartContextSchema = z.object({
@@ -2825,7 +2938,7 @@ index 822213e0ed..9da11f1d21 100644
    environmentIntent: threadProvisionEnvironmentIntentSchema,
    fork: threadForkDescriptorSchema.nullable(),
    historyCopy: z.literal(FORK_HISTORY_COPY_MARK).optional(),
-@@ -255,6 +268,8 @@ export type DispatchAttemptSource =
+@@ -260,6 +273,8 @@ export type DispatchAttemptSource =
      };
  
  export interface DispatchAttemptArgs {
@@ -2834,7 +2947,7 @@ index 822213e0ed..9da11f1d21 100644
    thread: Thread;
    payload: SendMessageRequest & { inputGroups?: PromptInput[][] };
    source: DispatchAttemptSource;
-@@ -274,6 +289,16 @@ export interface DispatchAttemptArgs {
+@@ -280,6 +295,16 @@ export interface DispatchAttemptArgs {
    startedOnBehalfOf: StartedOnBehalfOf | null;
    /** Execution defaults resolved by creation, which the thread row lacks. */
    executionDefaults?: Parameters<typeof buildExecutionOptions>[2];
@@ -2851,18 +2964,18 @@ index 822213e0ed..9da11f1d21 100644
    trigger: "auto-dispatch" | "user";
  }
  
-@@ -345,6 +370,8 @@ async function runOperationDispatch(
+@@ -355,6 +380,8 @@ async function runOperationDispatch(
    const messageSequence = await sendThreadMessage(deps, {
      environment: source.environment,
      originPluginId: args.originPluginId,
 +    p6rAuthors: args.p6rAuthors,
 +    p6rEditors: args.p6rEditors,
      payload: args.payload,
+     senderUserId: args.senderUserId,
      thread: args.thread,
-     trigger: args.trigger,
-@@ -469,7 +496,18 @@ async function runDispatchAttempt(
-     origin: args.origin,
+@@ -496,7 +523,18 @@ async function runDispatchAttempt(
      originPluginId: args.originPluginId,
+     senderUserId: args.senderUserId,
      requestedBy: args.startedOnBehalfOf,
 -    payload: args.queuePayload,
 +    payload:
@@ -2880,7 +2993,7 @@ index 822213e0ed..9da11f1d21 100644
      systemNotice,
      deliveryMode: run.deliveryMode,
      executionInputSources,
-@@ -496,6 +534,9 @@ async function runDispatchAttempt(
+@@ -523,6 +561,9 @@ async function runDispatchAttempt(
            : futureSendAt(payload.sendAt, sendNow),
        recheckAt,
        claimed,
@@ -2890,7 +3003,7 @@ index 822213e0ed..9da11f1d21 100644
      });
      if (entry === null) {
        // The row vanished under a re-queue (the user deleted it). Nothing is
-@@ -508,7 +549,8 @@ async function runDispatchAttempt(
+@@ -535,7 +576,8 @@ async function runDispatchAttempt(
  
    // --- 1. plugin policy ---------------------------------------------------
  
@@ -2900,34 +3013,39 @@ index 822213e0ed..9da11f1d21 100644
      value: null,
    };
    const continued: {
-@@ -648,7 +690,7 @@ async function runDispatchAttempt(
+@@ -680,7 +722,12 @@ async function runDispatchAttempt(
      }
  
      if (payload.compactFirst === true) {
--      await compactThreadContext(deps, thread);
-+      await compactThreadContext(deps, thread, args.p6rAuthors);
+-      await compactThreadContext(deps, thread, args.senderUserId);
++      await compactThreadContext(
++        deps,
++        thread,
++        args.senderUserId,
++        args.p6rAuthors,
++      );
        const { compactFirst: _compacted, ...request } = payload;
        payload = request;
        args = { ...args, payload };
-@@ -661,6 +703,7 @@ async function runDispatchAttempt(
+@@ -693,6 +740,7 @@ async function runDispatchAttempt(
      }
  
-     if (firstDispatch) {
+     if (firstDispatch && !serverPlaced) {
 +      admitted.ran = true;
        admitted.value = await admitPendingThread(deps, {
          author,
          claimed,
-@@ -677,6 +720,9 @@ async function runDispatchAttempt(
-               },
+@@ -710,6 +758,9 @@ async function runDispatchAttempt(
          respectManualStopPause,
          retryOf: args.retryOf,
+         senderUserId: args.senderUserId,
 +        pendingStartCommit: args.pendingStartCommit,
 +        p6rAuthors: args.p6rAuthors,
 +        p6rEditors: args.p6rEditors,
          startContext: args.startContext ?? retryStartContext,
          thread,
        });
-@@ -714,8 +760,20 @@ async function runDispatchAttempt(
+@@ -747,8 +798,20 @@ async function runDispatchAttempt(
        originPluginId: args.originPluginId,
        startedOnBehalfOf: args.startedOnBehalfOf,
        parentThreadId: thread.parentThreadId,
@@ -2950,8 +3068,8 @@ index 822213e0ed..9da11f1d21 100644
        continueAfterHooks: continueThroughCoreWaits,
      });
      if (outcome.kind === "wait") {
-@@ -751,7 +809,23 @@ async function runDispatchAttempt(
-   // --- 2. dispatch --------------------------------------------------------
+@@ -856,7 +919,23 @@ async function runDispatchAttempt(
+   }
  
    if (firstDispatch) {
 -    const admission = admitted.value;
@@ -2975,7 +3093,7 @@ index 822213e0ed..9da11f1d21 100644
      if (admission === null) {
        // The thread left `pending` underneath this attempt — a concurrent
        // attempt admitted it, or it was archived. Nothing was consumed and
-@@ -771,6 +845,8 @@ async function runDispatchAttempt(
+@@ -876,6 +955,8 @@ async function runDispatchAttempt(
    let messageSequence: number | null;
    try {
      messageSequence = await sendThreadMessage(deps, {
@@ -2984,7 +3102,7 @@ index 822213e0ed..9da11f1d21 100644
        environment,
        originPluginId: args.originPluginId,
        payload: resolvedPayload,
-@@ -778,10 +854,19 @@ async function runDispatchAttempt(
+@@ -884,10 +965,19 @@ async function runDispatchAttempt(
        trigger: args.trigger,
        ...(systemNotice !== null ? { systemNotice } : {}),
        ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
@@ -3006,7 +3124,7 @@ index 822213e0ed..9da11f1d21 100644
          if (claimed !== null) {
            consumeClaimedRows(
              claimed,
-@@ -792,9 +877,7 @@ async function runDispatchAttempt(
+@@ -898,9 +988,7 @@ async function runDispatchAttempt(
        },
      });
    } catch (error) {
@@ -3017,7 +3135,7 @@ index 822213e0ed..9da11f1d21 100644
      return reattemptDispatchForThreadChange(
        deps,
        args,
-@@ -809,8 +892,6 @@ async function runDispatchAttempt(
+@@ -915,8 +1003,6 @@ async function runDispatchAttempt(
    return { kind: "dispatched", messageSequence };
  }
  
@@ -3026,7 +3144,7 @@ index 822213e0ed..9da11f1d21 100644
  function futureSendAt(
    sendAt: number | undefined,
    sendNow: boolean,
-@@ -880,9 +961,12 @@ function consumeClaimedRows(
+@@ -986,9 +1072,12 @@ function consumeClaimedRows(
  
  interface AdmitPendingThreadArgs {
    author: DispatchAuthor;
@@ -3038,8 +3156,8 @@ index 822213e0ed..9da11f1d21 100644
 +  pendingStartCommit?: DispatchAttemptArgs["pendingStartCommit"];
    respectManualStopPause: boolean;
    retryOf: TurnRequestRetryMarker | undefined;
-   /** Creation's own record; null on a re-attempt, which reads it back. */
-@@ -893,6 +977,13 @@ interface AdmitPendingThreadArgs {
+   senderUserId: string | null;
+@@ -1000,6 +1089,13 @@ interface AdmitPendingThreadArgs {
  interface PendingThreadAdmission {
    claimedRows: readonly ClaimedQueuedThreadMessageRow[];
    messageSequence: number;
@@ -3053,7 +3171,7 @@ index 822213e0ed..9da11f1d21 100644
    startingThread: Thread;
  }
  
-@@ -919,6 +1010,13 @@ class PendingThreadAdmissionLost extends Error {
+@@ -1026,6 +1122,13 @@ class PendingThreadAdmissionLost extends Error {
    }
  }
  
@@ -3067,7 +3185,7 @@ index 822213e0ed..9da11f1d21 100644
  async function admitPendingThread(
    deps: LoggedPendingInteractionWorkSessionDeps,
    args: AdmitPendingThreadArgs,
-@@ -942,11 +1040,30 @@ async function admitPendingThread(
+@@ -1049,11 +1152,31 @@ async function admitPendingThread(
    const execution = await buildExecutionOptions(deps, args.payload, {
      threadId: args.thread.id,
    });
@@ -3079,6 +3197,7 @@ index 822213e0ed..9da11f1d21 100644
 +    author: args.author,
 +    originPluginId: args.originPluginId,
 +    ...(args.retryOf === undefined ? {} : { retryOf: args.retryOf }),
++    senderUserId: args.senderUserId,
 +    environmentIntent: startContext.environmentIntent,
 +    execution,
 +    fork: startContext.fork,
@@ -3102,7 +3221,7 @@ index 822213e0ed..9da11f1d21 100644
    try {
      admitted = deps.db.transaction(
        (tx) => {
-@@ -954,6 +1071,8 @@ async function admitPendingThread(
+@@ -1061,6 +1184,8 @@ async function admitPendingThread(
          // flip that loses to a concurrent attempt rolls the consumption back,
          // so the row stays claimed for the caller to hand back rather than
          // being deleted under a message that never dispatched.
@@ -3111,7 +3230,7 @@ index 822213e0ed..9da11f1d21 100644
          if (args.claimed !== null && args.claimed.length > 0) {
            consumeClaimedRows(
              args.claimed,
-@@ -972,19 +1091,9 @@ async function admitPendingThread(
+@@ -1079,20 +1204,9 @@ async function admitPendingThread(
          const starting = getThread(tx, args.thread.id);
          if (starting === null) throw new PendingThreadAdmissionLost();
          const { messageSequence } = requestThreadProvision(deps, {
@@ -3127,13 +3246,14 @@ index 822213e0ed..9da11f1d21 100644
 -            ? {}
 -            : { providerInput: startContext.providerInput }),
 -          ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
+-          senderUserId: args.senderUserId,
 -          startedOnBehalfOf: startContext.startedOnBehalfOf,
 -          titleProvided: startContext.titleProvided,
 +          ...(preappendedRequest === null ? {} : { preappendedRequest }),
          });
          return { messageSequence, startingThread: starting };
        },
-@@ -1011,6 +1120,13 @@ async function admitPendingThread(
+@@ -1119,6 +1233,13 @@ async function admitPendingThread(
    return {
      claimedRows,
      messageSequence,
@@ -3147,13 +3267,15 @@ index 822213e0ed..9da11f1d21 100644
      startingThread,
    };
  }
-@@ -1074,11 +1190,13 @@ export function assertThreadCanCompact(
- export async function compactThreadContext(
+@@ -1183,6 +1304,7 @@ export async function compactThreadContext(
    deps: LoggedPendingInteractionWorkSessionDeps,
    thread: Thread,
+   senderUserId: string | null,
 +  p6rAuthors?: P6rMessageAuthors,
  ): Promise<void> {
    assertThreadCanCompact(deps, thread);
+   if (isServerPlacedProvider(deps, thread.providerId)) {
+@@ -1211,6 +1333,7 @@ export async function compactThreadContext(
    const environment = await requireThreadCommandEnvironment(deps, { thread });
    await attemptDispatch(deps, {
      thread,
@@ -3162,10 +3284,10 @@ index 822213e0ed..9da11f1d21 100644
        input: createStandaloneBuiltinCompactCommandInput(),
        mode: "start",
 diff --git a/apps/server/src/services/threads/queue-waits.ts b/apps/server/src/services/threads/queue-waits.ts
-index 3746276b77..b2e10750fb 100644
+index b19376945e..f8ea3b32da 100644
 --- a/apps/server/src/services/threads/queue-waits.ts
 +++ b/apps/server/src/services/threads/queue-waits.ts
-@@ -7,6 +7,7 @@ import {
+@@ -8,6 +8,7 @@ import {
    type DbConnection,
    type DbNotifier,
    type DbQueryConnection,
@@ -3173,7 +3295,7 @@ index 3746276b77..b2e10750fb 100644
    type QueuedThreadMessageRow,
  } from "@bb/db";
  import type {
-@@ -101,6 +102,10 @@ export interface RecordQueuedMessageWaitArgs {
+@@ -104,6 +105,10 @@ export interface RecordQueuedMessageWaitArgs {
     * send is queued for the first time.
     */
    claimed: readonly ClaimedQueuedThreadMessageRow[] | null;
@@ -3184,7 +3306,7 @@ index 3746276b77..b2e10750fb 100644
  }
  
  /**
-@@ -148,6 +153,7 @@ export function recordQueuedMessageWait(
+@@ -157,6 +162,7 @@ export function recordQueuedMessageWait(
            executionInputSources: args.message.executionInputSources,
            compactFirst: args.message.compactFirst,
          });
@@ -3193,7 +3315,7 @@ index 3746276b77..b2e10750fb 100644
            ? moveQueuedThreadMessageToFrontInTransaction(tx, created)
            : created;
 diff --git a/apps/server/src/services/threads/queued-messages.ts b/apps/server/src/services/threads/queued-messages.ts
-index d387c35e1e..8b9801da5a 100644
+index 9b311b5f02..be65256a87 100644
 --- a/apps/server/src/services/threads/queued-messages.ts
 +++ b/apps/server/src/services/threads/queued-messages.ts
 @@ -1,3 +1,14 @@
@@ -3261,9 +3383,9 @@ index d387c35e1e..8b9801da5a 100644
  export interface CreateQueuedMessageForThreadArgs {
 +  p6rAuthorship?: P6rNativeAuthorship;
    payload: CreateQueuedMessageRequest;
+   senderUserId: string | null;
    thread: Thread;
- }
-@@ -240,7 +264,10 @@ export async function createQueuedMessageForThread(
+@@ -242,7 +266,10 @@ export async function createQueuedMessageForThread(
                ? { kind: "stopping" }
                : { kind: "thread-busy" },
            sendAt: null,
@@ -3275,7 +3397,7 @@ index d387c35e1e..8b9801da5a 100644
            systemNotice: null,
            deliveryMode: "queue",
          });
-@@ -369,6 +396,46 @@ function sendQueuedMessagePayload(
+@@ -374,6 +401,46 @@ function sendQueuedMessagePayload(
    };
  }
  
@@ -3322,34 +3444,59 @@ index d387c35e1e..8b9801da5a 100644
  function releaseQueuedMessageClaims(
    deps: Pick<AppDeps, "db" | "hub">,
    queuedMessages: readonly ClaimedQueuedMessage[],
-@@ -480,8 +547,10 @@ async function sendClaimedQueuedMessageForThread(
+@@ -485,11 +552,18 @@ async function sendClaimedQueuedMessageForThread(
    deps: LoggedPendingInteractionWorkSessionDeps,
    args: SendClaimedQueuedMessageForThreadArgs,
  ): Promise<ThreadQueuedMessage> {
 -  const queuedMessages = args.queuedMessages.map(toThreadQueuedMessage);
 +  const queuedMessages = claimedQueuedMessagesForThread(deps, args);
    const queuedMessage = queuedMessages[0]!;
+-  const inputGroups = queuedMessages
+-    .map((queuedMessage) => queuedMessage.content)
+-    .filter((group) => group.length > 0);
++  // Upstream drops empty rows (such as a queued "Start thread"); keep the
++  // per-message P6r attribution aligned with the remaining input groups.
++  const nonEmptyQueuedMessages = queuedMessages.filter(
++    (queuedMessage) => queuedMessage.content.length > 0,
++  );
 +  const { p6rAuthors, p6rEditors } =
-+    queuedMessageP6rAttribution(queuedMessages);
-   const inputGroups = queuedMessages.map(
-     (queuedMessage) => queuedMessage.content,
-   );
-@@ -495,7 +564,89 @@ async function sendClaimedQueuedMessageForThread(
++    queuedMessageP6rAttribution(nonEmptyQueuedMessages);
++  const inputGroups = nonEmptyQueuedMessages.map(
++    (queuedMessage) => queuedMessage.content,
++  );
+   const input = flattenPromptInputGroups(inputGroups);
+   const lead = args.queuedMessages[0]!;
+   const mode =
+@@ -500,7 +574,103 @@ async function sendClaimedQueuedMessageForThread(
    const sendAts = queuedMessages.flatMap((row) =>
      row.sendAt === null || row.waitingOn?.kind === "time" ? [] : [row.sendAt],
    );
-+  const p6rReservations = args.queuedMessages.flatMap((queuedMessage, groupIndex) => {
++  // Receipts record the provider input group, which counts only nonempty rows.
++  const providerGroupIndexById = new Map(
++    nonEmptyQueuedMessages.map((row, index) => [row.id, index] as const),
++  );
++  const claimedById = new Map(queuedMessages.map((row) => [row.id, row] as const));
++  const p6rReservations = args.queuedMessages.flatMap((queuedMessage) => {
 +    const reservation = p6rQueuedOperationReservation(deps.db, queuedMessage.id);
-+    return reservation === null ? [] : [{ groupIndex, queuedMessage, reservation }];
++    if (reservation === null) return [];
++    const groupIndex = providerGroupIndexById.get(queuedMessage.id);
++    if (groupIndex === undefined) {
++      throw new ApiError(
++        409,
++        "p6r_queued_operation_input_mismatch",
++        "Queued P6r operation has no provider input group",
++      );
++    }
++    return [{ groupIndex, queuedMessage, reservation }];
 +  });
-+  for (const { groupIndex, reservation } of p6rReservations) {
++  for (const { queuedMessage, reservation } of p6rReservations) {
 +    const reservedInput = Array.isArray(reservation.input)
 +      ? reservation.input.map((value) => promptInputSchema.safeParse(value))
 +      : null;
 +    if (
 +      reservedInput === null ||
 +      reservedInput.some((value) => !value.success) ||
-+      JSON.stringify(queuedMessages[groupIndex]!.content) !==
++      JSON.stringify(claimedById.get(queuedMessage.id)?.content) !==
 +        JSON.stringify(reservedInput.map((value) => value.data))
 +    ) {
 +      throw new ApiError(
@@ -3424,15 +3571,15 @@ index d387c35e1e..8b9801da5a 100644
      thread: args.thread,
      payload: {
        ...(systemNotice === null
-@@ -532,6 +683,7 @@ async function sendClaimedQueuedMessageForThread(
-     originPluginId: lead.originPluginId,
+@@ -538,6 +708,7 @@ async function sendClaimedQueuedMessageForThread(
+     senderUserId: lead.senderUserId,
      startedOnBehalfOf: storedQueuedThreadMessageRequestedBy(lead),
      trigger: "auto-dispatch",
 +    ...p6rCommit,
    });
    if (
      args.sendNow &&
-@@ -625,14 +777,27 @@ async function sendClaimedQueuedMessageGroup(
+@@ -631,14 +802,27 @@ async function sendClaimedQueuedMessageGroup(
      return toThreadQueuedMessage(queuedMessages[0]!);
    }
    try {
@@ -3465,7 +3612,7 @@ index d387c35e1e..8b9801da5a 100644
      releaseQueuedMessageClaims(deps, queuedMessages);
      if (
 diff --git a/apps/server/src/services/threads/thread-create.ts b/apps/server/src/services/threads/thread-create.ts
-index 24ffabd02e..fb61833103 100644
+index 7ac3ede82b..1937437e6f 100644
 --- a/apps/server/src/services/threads/thread-create.ts
 +++ b/apps/server/src/services/threads/thread-create.ts
 @@ -11,6 +11,13 @@ import {
@@ -3482,19 +3629,17 @@ index 24ffabd02e..fb61833103 100644
  import {
    describeSessionOptionConflict,
    modelSessionOptionConflict,
-@@ -37,9 +44,10 @@ import {
+@@ -39,7 +46,8 @@ import {
+ } from "./project-execution-defaults.js";
  import { resolvePromptAttachmentReferences } from "../projects/attachments.js";
  import { projectCheckoutPathOnHost } from "../projects/project-workspace.js";
- import {
--  appendPluginMentionContext,
-   captureUserMessageSentTelemetry,
- } from "./thread-send.js";
-+import { attachedPluginMentionContext } from "./thread-send.js";
+-import { appendPluginMentionContext, countMessageSent } from "./thread-send.js";
++import { attachedPluginMentionContext, countMessageSent } from "./thread-send.js";
 +import { resolvePluginMentionInputs } from "../plugins/plugin-mentions.js";
  import {
    attemptDispatch,
    hostIdForEnvironmentIntent,
-@@ -83,6 +91,9 @@ import {
+@@ -90,6 +98,9 @@ import {
  type ThreadCreateDeps = LoggedPendingInteractionWorkSessionDeps;
  
  interface CreateProvisioningThreadArgs {
@@ -3504,7 +3649,7 @@ index 24ffabd02e..fb61833103 100644
    environmentId: string | null;
    defaultModel: string | null;
    fork: ThreadForkPoint | null;
-@@ -473,6 +484,9 @@ async function createPendingThreadAndAttemptFirstDispatch(
+@@ -542,6 +553,9 @@ async function createPendingThreadAndAttemptFirstDispatch(
      });
    }
    const startContext: PendingThreadStartContext = {
@@ -3514,7 +3659,7 @@ index 24ffabd02e..fb61833103 100644
      environmentIntent: args.environmentIntent,
      fork: args.fork?.descriptor ?? null,
      ...(args.providerInput !== undefined
-@@ -530,6 +544,8 @@ async function createPendingThreadAndAttemptFirstDispatch(
+@@ -599,6 +613,8 @@ async function createPendingThreadAndAttemptFirstDispatch(
        executionPlanArgs,
      );
      await attemptDispatch(deps, {
@@ -3523,7 +3668,7 @@ index 24ffabd02e..fb61833103 100644
        thread,
        payload: {
          input: args.request.input,
-@@ -607,6 +623,7 @@ export async function createThreadFromRequest(
+@@ -677,6 +693,7 @@ export async function createThreadFromRequest(
    options: {
      providerInput?: ThreadCreateServiceRequestInput["input"];
      forkSourceEnvironmentId?: string;
@@ -3531,7 +3676,7 @@ index 24ffabd02e..fb61833103 100644
    } = {},
  ) {
    const project = requirePublicProjectForThreadCreate(
-@@ -630,9 +647,14 @@ export async function createThreadFromRequest(
+@@ -700,9 +717,14 @@ export async function createThreadFromRequest(
    }
    const pluginMetadata = resolveCreateThreadPluginMetadata(rawRequestInput);
    const requestInput = { ...rawRequestInput };
@@ -3549,7 +3694,7 @@ index 24ffabd02e..fb61833103 100644
    assertProjectWorkspaceCompatibility(project, requestInput);
    const originKind = requestInput.originKind ?? null;
    const sourceThreadId =
-@@ -870,6 +892,8 @@ export async function createThreadFromRequest(
+@@ -957,6 +979,8 @@ export async function createThreadFromRequest(
    }
  
    const createArgs = {
@@ -3559,7 +3704,7 @@ index 24ffabd02e..fb61833103 100644
      environmentIntent,
      defaultModel,
 diff --git a/apps/server/src/services/threads/thread-edit-message.ts b/apps/server/src/services/threads/thread-edit-message.ts
-index 317f480670..bc13d706d1 100644
+index 2000641d22..b28fa0a480 100644
 --- a/apps/server/src/services/threads/thread-edit-message.ts
 +++ b/apps/server/src/services/threads/thread-edit-message.ts
 @@ -1,3 +1,5 @@
@@ -3590,9 +3735,9 @@ index 317f480670..bc13d706d1 100644
      environment: Parameters<typeof requireReadyThreadEnvironment>[0];
 +    p6rAuthorship?: P6rNativeAuthorship;
      payload: EditMessageRequest;
+     senderUserId: string | null;
      thread: Thread;
-   },
-@@ -567,6 +572,8 @@ export async function editThreadMessage(
+@@ -568,6 +573,8 @@ export async function editThreadMessage(
    try {
      await attemptDispatch(deps, {
        thread: editableThread,
@@ -3602,7 +3747,7 @@ index 317f480670..bc13d706d1 100644
          ...sendPayload,
          input: [...target.leadingAgentOnlyInput, ...sendPayload.input],
 diff --git a/apps/server/src/services/threads/thread-events.ts b/apps/server/src/services/threads/thread-events.ts
-index d78069e8e2..29cb43cb38 100644
+index 48b6e2f921..482e650565 100644
 --- a/apps/server/src/services/threads/thread-events.ts
 +++ b/apps/server/src/services/threads/thread-events.ts
 @@ -1,3 +1,9 @@
@@ -3625,7 +3770,7 @@ index d78069e8e2..29cb43cb38 100644
    /**
     * Set only when a `turn.failed` retry row is dispatching, marking this turn
     * as attempt N of an earlier request rather than something the user just
-@@ -221,6 +230,11 @@ function buildClientTurnRequestedEventData(
+@@ -223,6 +232,11 @@ function buildClientTurnRequestedEventData(
        ? { systemMessageSubject: args.systemMessageSubject }
        : {}),
      input: args.input,
@@ -3637,7 +3782,7 @@ index d78069e8e2..29cb43cb38 100644
      ...(args.inputGroups !== undefined
        ? { inputGroups: args.inputGroups }
        : {}),
-@@ -345,6 +359,21 @@ function appendThreadEventsInTransactionWithAttention(
+@@ -347,6 +361,21 @@ function appendThreadEventsInTransactionWithAttention(
  ): AppendThreadEventsTransactionResult {
    assertStoredTurnStartedForEvents(db, args);
    const sequences = appendStoredThreadEventsInTransaction(db, args);
@@ -4880,7 +5025,7 @@ index 0000000000..9f3a7d2d25
 +  };
 +}
 diff --git a/apps/server/src/services/threads/thread-fork.ts b/apps/server/src/services/threads/thread-fork.ts
-index f4bf5c7a08..ea0368d95d 100644
+index ba07487fcf..afda7a54ce 100644
 --- a/apps/server/src/services/threads/thread-fork.ts
 +++ b/apps/server/src/services/threads/thread-fork.ts
 @@ -1,3 +1,4 @@
@@ -4888,15 +5033,15 @@ index f4bf5c7a08..ea0368d95d 100644
  import { getEnvironment, getThread } from "@bb/db";
  import type { EnvironmentRow } from "@bb/db";
  import type { PromptInput, Thread } from "@bb/domain";
-@@ -62,6 +63,7 @@ function requireSourceEnvironment(
- export async function createThreadForkFromRequest(
+@@ -65,6 +66,7 @@ export async function createThreadForkFromRequest(
    deps: ThreadForkDeps,
    request: ForkThreadRequest,
+   attribution: { createdByUserId: string },
 +  p6rAuthorship?: P6rNativeAuthorship,
  ) {
    const sourceThread = requireForkSourceThread(deps, request.sourceThreadId);
    requireForkCapableProvider(deps, sourceThread);
-@@ -113,6 +115,7 @@ export async function createThreadForkFromRequest(
+@@ -131,6 +133,7 @@ export async function createThreadForkFromRequest(
        visibility: request.visibility,
      },
      {
@@ -4905,7 +5050,7 @@ index f4bf5c7a08..ea0368d95d 100644
        ...(isSeedOnlyIdleFork ? { providerInput: [] } : {}),
      },
 diff --git a/apps/server/src/services/threads/thread-provisioning.ts b/apps/server/src/services/threads/thread-provisioning.ts
-index 27822a87c9..2f938529c0 100644
+index 647c15374b..43997bf775 100644
 --- a/apps/server/src/services/threads/thread-provisioning.ts
 +++ b/apps/server/src/services/threads/thread-provisioning.ts
 @@ -1,3 +1,4 @@
@@ -4953,7 +5098,7 @@ index 27822a87c9..2f938529c0 100644
    originPluginId: string | null;
    providerInput?: PromptInput[];
    retryOf?: TurnRequestRetryMarker;
-@@ -77,7 +90,18 @@ interface RequestThreadProvisionArgs {
+@@ -78,7 +91,18 @@ interface RequestThreadProvisionArgs {
    titleProvided: boolean;
  }
  
@@ -4972,7 +5117,7 @@ index 27822a87c9..2f938529c0 100644
    beforeRequestAppendInTransaction?: (args: { tx: DbTransaction }) => void;
    environment: EnvironmentRow;
    execution: ResolvedThreadExecutionOptions;
-@@ -302,19 +326,23 @@ export interface RequestedThreadProvision {
+@@ -304,19 +328,23 @@ export interface RequestedThreadProvision {
    messageSequence: number;
  }
  
@@ -5004,7 +5149,7 @@ index 27822a87c9..2f938529c0 100644
        execution: args.execution,
        initiator,
        originPluginId: args.originPluginId,
-@@ -322,14 +350,68 @@ export function requestThreadProvision(
+@@ -325,14 +353,69 @@ export function requestThreadProvision(
        requestMethod: "thread/start",
        source: "spawn",
        target,
@@ -5055,6 +5200,7 @@ index 27822a87c9..2f938529c0 100644
 +            execution: args.execution,
 +            initiator,
 +            senderThreadId,
++            senderUserId: args.senderUserId,
 +            requestMethod: "thread/start",
 +            source: "spawn",
 +            target,
@@ -5075,7 +5221,7 @@ index 27822a87c9..2f938529c0 100644
      appendClientTurnEvent(deps, {
        threadId: args.thread.id,
        environmentId: args.thread.environmentId,
-@@ -339,12 +421,18 @@ export function requestThreadProvision(
+@@ -342,12 +425,18 @@ export function requestThreadProvision(
        source: "spawn",
      });
  
@@ -5095,7 +5241,7 @@ index 27822a87c9..2f938529c0 100644
        initiator,
        seedWithoutRun: args.startedOnBehalfOf !== null,
        titleProvided: args.titleProvided,
-@@ -357,6 +445,14 @@ export function requestThreadProvision(
+@@ -360,6 +449,14 @@ export function requestThreadProvision(
      });
      return { context, messageSequence: request.sequence };
    });
@@ -5110,7 +5256,7 @@ index 27822a87c9..2f938529c0 100644
  }
  
  export function requestThreadEnvironmentRestore(
-@@ -407,6 +503,12 @@ export function requestThreadTargetReprovision(
+@@ -410,6 +507,12 @@ export function requestThreadTargetReprovision(
  ): RequestedThreadProvision {
    return deps.db.transaction(() => {
      const request = appendReprovisionTurnRequest(deps, args);
@@ -5123,7 +5269,7 @@ index 27822a87c9..2f938529c0 100644
      const context = createThreadStartup({
        clientRequestId: request.requestId,
        environmentIntent:
-@@ -426,10 +528,7 @@ export function requestThreadTargetReprovision(
+@@ -429,10 +532,7 @@ export function requestThreadTargetReprovision(
              },
        execution: args.execution,
        fork: null,
@@ -5135,7 +5281,7 @@ index 27822a87c9..2f938529c0 100644
        initiator: args.initiator,
        seedWithoutRun: false,
        titleProvided: true,
-@@ -461,6 +560,9 @@ function appendReprovisionTurnRequest(
+@@ -464,6 +564,9 @@ function appendReprovisionTurnRequest(
              type: "client/turn/requested",
              ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
              input: args.input,
@@ -5145,7 +5291,7 @@ index 27822a87c9..2f938529c0 100644
              ...(args.inputGroups !== undefined
                ? { inputGroups: args.inputGroups }
                : {}),
-@@ -486,6 +588,9 @@ function appendReprovisionTurnRequest(
+@@ -490,6 +593,9 @@ function appendReprovisionTurnRequest(
            requestSequence: request.sequence,
          },
        );
@@ -5156,7 +5302,7 @@ index 27822a87c9..2f938529c0 100644
      },
      { behavior: "immediate" },
 diff --git a/apps/server/src/services/threads/thread-queued-messages.ts b/apps/server/src/services/threads/thread-queued-messages.ts
-index d68dd99d15..9658df8e8f 100644
+index 3759c77bc5..3eed86a446 100644
 --- a/apps/server/src/services/threads/thread-queued-messages.ts
 +++ b/apps/server/src/services/threads/thread-queued-messages.ts
 @@ -1,4 +1,6 @@
@@ -5204,19 +5350,7 @@ index d68dd99d15..9658df8e8f 100644
  ): PromptInput[] {
    let content: unknown;
    try {
-@@ -62,7 +86,10 @@ function parseStoredQueuedThreadMessageContent(
-     );
-   }
- 
--  const parsed = z.array(promptInputSchema).min(1).safeParse(content);
-+  const parsed = z
-+    .array(promptInputSchema)
-+    .min(options.allowEmptyContent === true ? 0 : 1)
-+    .safeParse(content);
-   if (!parsed.success) {
-     throw new ApiError(
-       500,
-@@ -159,7 +186,21 @@ function toQueuedMessagePayload(
+@@ -159,7 +183,21 @@ function toQueuedMessagePayload(
    row: StoredQueuedThreadMessageRow,
  ): QueuedMessagePayload {
    if (row.payloadKind === "inline") {
@@ -5239,7 +5373,7 @@ index d68dd99d15..9658df8e8f 100644
    }
    if (
      row.retryOfTurnRequestId === null ||
-@@ -182,7 +223,16 @@ function toQueuedMessagePayload(
+@@ -182,7 +220,16 @@ function toQueuedMessagePayload(
  
  export function toThreadQueuedMessage(
    row: StoredQueuedThreadMessageRow,
@@ -5256,7 +5390,7 @@ index d68dd99d15..9658df8e8f 100644
    const author = resolveDispatchAuthor({
      retrying: row.payloadKind === "retry",
      systemNotice: row.systemNotice !== null,
-@@ -196,7 +246,10 @@ export function toThreadQueuedMessage(
+@@ -196,7 +243,10 @@ export function toThreadQueuedMessage(
      initiator: author.initiator,
      senderThreadId: author.senderThreadId,
      threadId: row.threadId,
@@ -5269,28 +5403,28 @@ index d68dd99d15..9658df8e8f 100644
      reasoningLevel: row.reasoningLevel,
      permissionMode: row.permissionMode,
 diff --git a/apps/server/src/services/threads/thread-runtime-display.ts b/apps/server/src/services/threads/thread-runtime-display.ts
-index 2985f18202..2676cd3ca5 100644
+index 0595fb13e8..91171a74a7 100644
 --- a/apps/server/src/services/threads/thread-runtime-display.ts
 +++ b/apps/server/src/services/threads/thread-runtime-display.ts
-@@ -5,6 +5,7 @@ import {
-   listActiveBackgroundTaskCountsByThreadIds,
+@@ -6,6 +6,7 @@ import {
    listLatestClosedSessionsForHosts,
    listLatestThreadStateEventRowsByThreadIds,
+   listWorkEnvironmentIdsByThreadIds,
 +  listCoreParticipantProfilesByThreadIds,
    type DbConnection,
    type HostDaemonSessionRow,
    type StoredEventRow,
-@@ -93,6 +94,7 @@ interface ToThreadListEntryResponseFromLatestSessionArgs {
+@@ -95,6 +96,7 @@ interface ToThreadListEntryResponseFromLatestSessionArgs {
    latestClosedSession: HostDaemonSessionRow | null;
    now?: number;
    queuedWork: ThreadQueuedWork;
 +  p6rParticipants: ThreadListEntry["p6rParticipants"];
    thread: ThreadWithPendingInteractionState;
+   workEnvironmentIds: string[];
  }
- 
-@@ -563,6 +565,10 @@ export function toThreadListEntryResponses(
-     deps,
-     args.threads,
+@@ -575,6 +577,10 @@ export function toThreadListEntryResponses(
+     deps.db,
+     { threadIds: args.threads.map((thread) => thread.id) },
    );
 +  const p6rParticipantsByThreadId = listCoreParticipantProfilesByThreadIds(
 +    deps.db,
@@ -5299,7 +5433,7 @@ index 2985f18202..2676cd3ca5 100644
    return args.threads.map((thread) => {
      const entry = toThreadListEntryResponseFromLatestSession({
        activity: activityByThreadId.get(thread.id) ?? EMPTY_THREAD_ACTIVITY,
-@@ -575,6 +581,13 @@ export function toThreadListEntryResponses(
+@@ -588,6 +594,13 @@ export function toThreadListEntryResponses(
            ? null
            : (latestClosedSessionByHostId.get(thread.environmentHostId) ?? null),
        now: args.now,
@@ -5313,16 +5447,16 @@ index 2985f18202..2676cd3ca5 100644
        thread,
      });
      return thread.environmentHostId === null &&
-@@ -610,6 +623,7 @@ function toThreadListEntryResponseFromLatestSession(
-       isWorktree: args.thread.environmentIsWorktree,
+@@ -624,6 +637,7 @@ function toThreadListEntryResponseFromLatestSession(
      }),
      hasPendingInteraction: args.thread.hasPendingInteraction,
+     workEnvironmentIds: args.workEnvironmentIds,
 +    p6rParticipants: args.p6rParticipants,
      runtime: resolveThreadRuntimeStateFromLatestSession({
        environmentHostId: args.thread.environmentHostId,
        failure: args.thread.failureKind,
 diff --git a/apps/server/src/services/threads/thread-send-request.ts b/apps/server/src/services/threads/thread-send-request.ts
-index 0530e2de06..5a1645e2ef 100644
+index c8873be5d8..1e5712e92f 100644
 --- a/apps/server/src/services/threads/thread-send-request.ts
 +++ b/apps/server/src/services/threads/thread-send-request.ts
 @@ -3,6 +3,8 @@ import {
@@ -5340,9 +5474,9 @@ index 0530e2de06..5a1645e2ef 100644
  interface AcceptThreadSendRequestArgs {
 +  p6rAuthorship?: P6rNativeAuthorship;
    payload: SendMessageRequest;
+   senderUserId: string | null;
    thread: Thread;
- }
-@@ -76,6 +79,7 @@ export async function acceptThreadSendRequest(
+@@ -78,6 +81,7 @@ export async function acceptThreadSendRequest(
      { threadId: args.thread.id },
      () =>
        attemptDispatch(deps, {
@@ -5351,7 +5485,7 @@ index 0530e2de06..5a1645e2ef 100644
          payload,
          source: { kind: "inline" },
 diff --git a/apps/server/src/services/threads/thread-send.ts b/apps/server/src/services/threads/thread-send.ts
-index 8753612746..324dd58fa6 100644
+index ec7c7db112..7422a5fdb9 100644
 --- a/apps/server/src/services/threads/thread-send.ts
 +++ b/apps/server/src/services/threads/thread-send.ts
 @@ -1,3 +1,13 @@
@@ -5385,7 +5519,7 @@ index 8753612746..324dd58fa6 100644
 -  type PromptWithGroups,
  } from "./deferred-first-turn-context.js";
  import type {
-   TelemetryEvent,
+   TelemetryInitiator,
 @@ -96,6 +104,9 @@ type SendThreadMessagePayload = SendMessageRequest & {
  };
  
@@ -5396,7 +5530,7 @@ index 8753612746..324dd58fa6 100644
    beforeAppendInTransaction?: SendThreadMessageTransactionPreflight;
    /**
     * Present only when this send re-submits a failed turn. Marks the turn event
-@@ -134,6 +145,16 @@ interface SendThreadMessageTransactionPreflightArgs {
+@@ -135,6 +146,16 @@ interface SendThreadMessageTransactionPreflightArgs {
    tx: DbTransaction;
  }
  
@@ -5413,7 +5547,7 @@ index 8753612746..324dd58fa6 100644
  interface SendThreadMessageQueueRequestArgs {
    requestEventSequence: number;
    tx: DbTransaction;
-@@ -147,6 +168,10 @@ export interface SendThreadMessageTransactionPreflight {
+@@ -148,6 +169,10 @@ export interface SendThreadMessageTransactionPreflight {
    (args: SendThreadMessageTransactionPreflightArgs): void;
  }
  
@@ -5424,7 +5558,7 @@ index 8753612746..324dd58fa6 100644
  interface SendThreadMessageQueueRequest {
    (
      args: SendThreadMessageQueueRequestArgs,
-@@ -154,6 +179,10 @@ interface SendThreadMessageQueueRequest {
+@@ -155,6 +180,10 @@ interface SendThreadMessageQueueRequest {
  }
  
  interface AppendAndQueueSendThreadMessageArgs {
@@ -5435,7 +5569,7 @@ index 8753612746..324dd58fa6 100644
    /** Retry provenance; absent for an original dispatch. */
    retryOf?: TurnRequestRetryMarker;
    beforeAppendInTransaction?: SendThreadMessageTransactionPreflight;
-@@ -359,46 +388,24 @@ export function formatAgentThreadInput(
+@@ -361,39 +390,17 @@ export function formatAgentThreadInput(
    });
  }
  
@@ -5472,13 +5606,6 @@ index 8753612746..324dd58fa6 100644
 -        }
 -      : {}),
 -  };
--}
--
- type UserMessageSentProperties = Extract<
-   TelemetryEvent,
-   { name: "user_message_sent" }
- >["properties"];
- 
 +export function attachedPluginMentionContext(
 +  contextInputs: readonly PromptInput[],
 +): PromptInput[] {
@@ -5490,15 +5617,13 @@ index 8753612746..324dd58fa6 100644
 +    text,
 +  });
 +  return [marker("\n<attached>\n"), ...contextInputs, marker("\n</attached>")];
-+}
-+
- export function captureUserMessageSentTelemetry(
-   deps: Pick<LoggedPendingInteractionWorkSessionDeps, "config" | "telemetry">,
-   args: {
-@@ -420,6 +427,10 @@ export function captureUserMessageSentTelemetry(
  }
  
- function appendAndQueueSendThreadMessageInTransaction({
+ export function countMessageSent(
+@@ -415,6 +422,10 @@ export function countMessageSent(
+ }
+ 
+ export function appendAndQueueSendThreadMessageInTransaction({
 +  p6rAuthors,
 +  p6rEditors,
 +  p6rMentionedTargets,
@@ -5506,7 +5631,7 @@ index 8753612746..324dd58fa6 100644
    retryOf,
    beforeAppendInTransaction,
    db,
-@@ -450,6 +461,9 @@ function appendAndQueueSendThreadMessageInTransaction({
+@@ -446,6 +457,9 @@ export function appendAndQueueSendThreadMessageInTransaction({
              type: "client/turn/requested",
              ...(retryOf !== undefined ? { retryOf } : {}),
              input,
@@ -5516,7 +5641,7 @@ index 8753612746..324dd58fa6 100644
              ...(inputGroups !== undefined ? { inputGroups } : {}),
              execution,
              initiator,
-@@ -467,6 +481,11 @@ function appendAndQueueSendThreadMessageInTransaction({
+@@ -464,6 +478,11 @@ export function appendAndQueueSendThreadMessageInTransaction({
              requestId,
            },
          );
@@ -5528,7 +5653,7 @@ index 8753612746..324dd58fa6 100644
        recordAcceptedPromptHistoryEntry(
          { db: tx },
          {
-@@ -549,6 +568,14 @@ async function sendThreadMessageWithoutContextClear(
+@@ -546,6 +565,14 @@ async function sendThreadMessageWithoutContextClear(
    if (args.trigger === "user") {
      ensureThreadIsNotAwaitingUserInteraction(deps, thread.id);
    }
@@ -5541,9 +5666,9 @@ index 8753612746..324dd58fa6 100644
 +  const p6rEditors =
 +    args.retryOf === undefined ? args.p6rEditors : retryAttribution?.editors;
    const mode = resolveSendMode(thread, payload.mode);
+   const interrupt = payload.mode !== "steer-if-supported";
    ensureRuntimeCanAcceptActiveSend(deps, args);
-   if (mode === "start") {
-@@ -577,14 +604,31 @@ async function sendThreadMessageWithoutContextClear(
+@@ -575,14 +602,31 @@ async function sendThreadMessageWithoutContextClear(
              senderThreadId,
            })
          : payload.input;
@@ -5583,7 +5708,7 @@ index 8753612746..324dd58fa6 100644
    ({ input, inputGroups } = prependDeferredFirstTurnContext(
      { input, ...(inputGroups !== undefined ? { inputGroups } : {}) },
      deferredFirstTurnContext,
-@@ -600,6 +644,17 @@ async function sendThreadMessageWithoutContextClear(
+@@ -598,6 +642,17 @@ async function sendThreadMessageWithoutContextClear(
        });
      }
    };
@@ -5601,7 +5726,7 @@ index 8753612746..324dd58fa6 100644
    const resolvedInput = await resolvePromptAttachmentReferences({
      db: deps.db,
      dataDir: deps.config.dataDir,
-@@ -667,7 +722,11 @@ async function sendThreadMessageWithoutContextClear(
+@@ -665,7 +720,11 @@ async function sendThreadMessageWithoutContextClear(
    });
  
    const reprovisionDispatch = await dispatchTurnDuringReprovision({
@@ -5613,7 +5738,7 @@ index 8753612746..324dd58fa6 100644
      deps,
      environment,
      execution,
-@@ -720,8 +779,7 @@ async function sendThreadMessageWithoutContextClear(
+@@ -719,8 +778,7 @@ async function sendThreadMessageWithoutContextClear(
    if (mode === "start") {
      const commandArgs = {
        thread,
@@ -5623,8 +5748,8 @@ index 8753612746..324dd58fa6 100644
        requestId,
        execution,
        permissionEscalation,
-@@ -757,6 +815,10 @@ async function sendThreadMessageWithoutContextClear(
-             !hasCommandMention(input),
+@@ -758,6 +816,10 @@ async function sendThreadMessageWithoutContextClear(
+               : null,
          });
      const queuedRequest = appendAndQueueSendThreadMessageInTransaction({
 +      p6rAuthors,
@@ -5634,7 +5759,7 @@ index 8753612746..324dd58fa6 100644
        ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
        beforeAppendInTransaction: ({ tx }) => {
          beforeAppendInTransaction({ tx });
-@@ -824,8 +886,7 @@ async function sendThreadMessageWithoutContextClear(
+@@ -826,8 +888,7 @@ async function sendThreadMessageWithoutContextClear(
    });
    const preparedCommand = await prepareTurnSubmitCommandPayload(deps, {
      thread,
@@ -5644,7 +5769,7 @@ index 8753612746..324dd58fa6 100644
      execution,
      permissionEscalation,
      target: {
-@@ -844,6 +905,10 @@ async function sendThreadMessageWithoutContextClear(
+@@ -847,6 +908,10 @@ async function sendThreadMessageWithoutContextClear(
      requestId,
    });
    const queuedRequest = appendAndQueueSendThreadMessageInTransaction({
@@ -5656,7 +5781,7 @@ index 8753612746..324dd58fa6 100644
      beforeAppendInTransaction,
      db: deps.db,
 diff --git a/apps/server/src/services/threads/thread-turn-dispatch.ts b/apps/server/src/services/threads/thread-turn-dispatch.ts
-index d049e2623f..412a6fce59 100644
+index 743d2b604c..1d4ccaa5ea 100644
 --- a/apps/server/src/services/threads/thread-turn-dispatch.ts
 +++ b/apps/server/src/services/threads/thread-turn-dispatch.ts
 @@ -1,3 +1,9 @@
@@ -5680,7 +5805,7 @@ index d049e2623f..412a6fce59 100644
    beforeRequestAppendInTransaction?: (args: { tx: DbTransaction }) => void;
    deps: LoggedPendingInteractionWorkSessionDeps;
    environment: EnvironmentRow;
-@@ -84,6 +94,10 @@ export async function dispatchTurnDuringReprovision(
+@@ -85,6 +95,10 @@ export async function dispatchTurnDuringReprovision(
            throwEnvironmentNotReady(args.environment);
          }
        },
@@ -5923,10 +6048,10 @@ index 0000000000..e0a76d5cf1
 +});
 diff --git a/apps/server/test/services/p6r/external-contribution.test.ts b/apps/server/test/services/p6r/external-contribution.test.ts
 new file mode 100644
-index 0000000000..20d2f751c7
+index 0000000000..545d151e34
 --- /dev/null
 +++ b/apps/server/test/services/p6r/external-contribution.test.ts
-@@ -0,0 +1,595 @@
+@@ -0,0 +1,596 @@
 +import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 +import { join } from "node:path";
 +import { tmpdir } from "node:os";
@@ -5938,6 +6063,7 @@ index 0000000000..20d2f751c7
 +  listCoreParticipantProfilePage,
 +  setThreadExecutionOverride,
 +  setQueuedThreadMessageGroupBoundary,
++  getOwnerUserId,
 +} from "@bb/db";
 +import { listEvents } from "@bb/db/testing";
 +import { turnRequestEventDataSchema } from "@bb/domain";
@@ -6140,7 +6266,7 @@ index 0000000000..20d2f751c7
 +        retentionMs: 1000,
 +      });
 +      const { root, protocol } = service(harness.db, native);
-+      const ordinary = await createQueuedMessageForThread(harness.deps, {
++      const ordinary = await createQueuedMessageForThread(harness.deps, { senderUserId: getOwnerUserId(harness.db),
 +        thread,
 +        payload: {
 +          input: [{ type: "text", text: "ordinary lead", mentions: [] }],
@@ -6524,10 +6650,11 @@ index 0000000000..20d2f751c7
 +});
 diff --git a/apps/server/test/services/p6r/identity-protocol.test.ts b/apps/server/test/services/p6r/identity-protocol.test.ts
 new file mode 100644
-index 0000000000..a430c4bec7
+index 0000000000..9d7d13cbb9
 --- /dev/null
 +++ b/apps/server/test/services/p6r/identity-protocol.test.ts
-@@ -0,0 +1,961 @@
+@@ -0,0 +1,962 @@
++import { getOwnerUserId } from "@bb/db";
 +import { createMigratedConnection } from "@bb/db/testing";
 +import { describe, expect, it } from "vitest";
 +import type { ExperimentalP6rInvocationRegistration } from "@get-bb/plugin-sdk";
@@ -6615,7 +6742,7 @@ index 0000000000..a430c4bec7
 +    name: "History project",
 +    source: { hostId: host.id, path: "/history", type: "local_path" },
 +  });
-+  return createThread(db, noopNotifier, {
++  return createThread(db, noopNotifier, { createdByUserId: getOwnerUserId(db),
 +    projectId: project.id,
 +    providerId: "provider",
 +    status: "idle",
@@ -7654,10 +7781,11 @@ index 0000000000..57b92917de
 +});
 diff --git a/apps/server/test/services/p6r/mention-target-service-paths.test.ts b/apps/server/test/services/p6r/mention-target-service-paths.test.ts
 new file mode 100644
-index 0000000000..a70aa9aec6
+index 0000000000..32d4578160
 --- /dev/null
 +++ b/apps/server/test/services/p6r/mention-target-service-paths.test.ts
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,300 @@
++import { getOwnerUserId } from "@bb/db";
 +import { mkdir, writeFile } from "node:fs/promises";
 +import { join } from "node:path";
 +import { afterEach, expect, it, vi } from "vitest";
@@ -7865,7 +7993,7 @@ index 0000000000..a70aa9aec6
 +    await installVerifiedMentionResolver(harness);
 +  try {
 +    const createdFixture = seedFixture(harness, 1);
-+    const created = await createThreadFromRequest(harness.deps, {
++    const created = await createThreadFromRequest(harness.deps, { createdByUserId: getOwnerUserId(harness.deps.db),
 +      environment: {
 +        type: "reuse",
 +        environmentId: createdFixture.environment.id,
@@ -7892,7 +8020,7 @@ index 0000000000..a70aa9aec6
 +        (event) => event.sequence,
 +      ),
 +    );
-+    await sendThreadMessage(harness.deps, {
++    await sendThreadMessage(harness.deps, { senderUserId: null,
 +      originPluginId: null,
 +      environment: liveFixture.environment,
 +      payload: {
@@ -7959,10 +8087,10 @@ index 0000000000..a70aa9aec6
 +});
 diff --git a/apps/server/test/services/p6r/mention-targets.test.ts b/apps/server/test/services/p6r/mention-targets.test.ts
 new file mode 100644
-index 0000000000..314c4c95d8
+index 0000000000..2197692297
 --- /dev/null
 +++ b/apps/server/test/services/p6r/mention-targets.test.ts
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,194 @@
 +import { threadScope } from "@bb/domain";
 +import { mkdir, writeFile } from "node:fs/promises";
 +import { join } from "node:path";
@@ -8088,6 +8216,7 @@ index 0000000000..314c4c95d8
 +        },
 +        initiator: "user" as const,
 +        senderThreadId: null,
++        senderUserId: null,
 +        originPluginId: null,
 +        requestMethod: "turn/start" as const,
 +        source: "tell" as const,
@@ -9157,10 +9286,10 @@ index 0000000000..77d189053d
 +});
 diff --git a/apps/server/test/services/p6r/native-message-authorship.test.ts b/apps/server/test/services/p6r/native-message-authorship.test.ts
 new file mode 100644
-index 0000000000..575c89812e
+index 0000000000..7f4b5927d1
 --- /dev/null
 +++ b/apps/server/test/services/p6r/native-message-authorship.test.ts
-@@ -0,0 +1,1343 @@
+@@ -0,0 +1,1351 @@
 +import { withP6rNativeAuthorContext } from "../../../src/services/p6r/native-authorship.js";
 +import { moveThreadStatus } from "../../helpers/thread-status.js";
 +import { Hono } from "hono";
@@ -9171,6 +9300,7 @@ index 0000000000..575c89812e
 +  listQueuedThreadMessages,
 +  listCoreParticipantProfilePage,
 +  setQueuedThreadMessageGroupBoundary,
++  getOwnerUserId,
 +} from "@bb/db";
 +import { listEvents } from "@bb/db/testing";
 +import { hostDaemonCommandSchema } from "@bb/host-daemon-contract";
@@ -9301,6 +9431,13 @@ index 0000000000..575c89812e
 +      ? error.toResponse()
 +      : context.json({ error: String(error) }, 500),
 +  );
++  // Upstream resolves request source and user in server middleware; this
++  // test mounts thread routes directly, as an owner browser request.
++  api.use("*", async (context, next) => {
++    context.set("bbRequestSource" as never, { kind: "app", surface: "web" } as never);
++    context.set("bbRequestUser" as never, getOwnerUserId(harness.deps.db) as never);
++    await next();
++  });
 +  installP6rNativeRequestRoutes(api, admission, "people");
 +  api.get("/plugins/producer/http/check", (context) => context.text("ok"));
 +  api.post("/plugins/producer/rpc/check", (context) => context.text("ok"));
@@ -9309,7 +9446,7 @@ index 0000000000..575c89812e
 +    await next();
 +  });
 +  registerThreadBaseRoutes(api, harness.deps);
-+  registerThreadActionRoutes(api, harness.deps, { resolveRpcCaller: () => ({ ok: true, caller: { kind: "client" } }) });
++  registerThreadActionRoutes(api, harness.deps);
 +  const app = new Hono().route("/api/v1", api);
 +  const { host } = seedHostSession(harness.deps);
 +  const { project } = seedProjectWithSource(harness.deps, {
@@ -9589,7 +9726,7 @@ index 0000000000..575c89812e
 +    const retryBefore = getLatestThreadSequence(f.harness.db, {
 +      threadId: thread.id,
 +    });
-+    await sendThreadMessage(f.harness.deps, {
++    await sendThreadMessage(f.harness.deps, { senderUserId: null,
 +      originPluginId: null,
 +      environment: f.environment,
 +      thread,
@@ -10031,7 +10168,7 @@ index 0000000000..575c89812e
 +      },
 +    };
 +    const rawGroups = [firstInput, secondInput];
-+    await sendThreadMessage(f.harness.deps, {
++    await sendThreadMessage(f.harness.deps, { senderUserId: null,
 +      originPluginId: null,
 +      environment: f.environment,
 +      payload: {
@@ -10136,7 +10273,7 @@ index 0000000000..575c89812e
 +      },
 +      { type: "image", url: "https://example.test/external.png" },
 +    ];
-+    await sendThreadMessage(f.harness.deps, {
++    await sendThreadMessage(f.harness.deps, { senderUserId: null,
 +      originPluginId: null,
 +      environment: f.environment,
 +      payload: { input: externalInput, mode: "start", ...execution },
@@ -10506,7 +10643,7 @@ index 0000000000..575c89812e
 +});
 diff --git a/apps/server/test/services/p6r/participant-watermarks.test.ts b/apps/server/test/services/p6r/participant-watermarks.test.ts
 new file mode 100644
-index 0000000000..94232f81dd
+index 0000000000..b598da5f74
 --- /dev/null
 +++ b/apps/server/test/services/p6r/participant-watermarks.test.ts
 @@ -0,0 +1,298 @@
@@ -10565,7 +10702,7 @@ index 0000000000..94232f81dd
 +function appendRequest(harness: Harness, threadId: string, targets: P6rMentionTarget[]) {
 +  return harness.db.transaction(
 +    (tx) =>
-+      appendClientTurnEventInTransaction(tx, {
++      appendClientTurnEventInTransaction(tx, { senderUserId: null,
 +        threadId,
 +        environmentId: null,
 +        type: "client/turn/requested",
@@ -10773,7 +10910,7 @@ index 0000000000..94232f81dd
 +      const thread = newThread(harness);
 +      expect(() =>
 +        harness.db.transaction((tx) => {
-+          appendClientTurnEventInTransaction(tx, {
++          appendClientTurnEventInTransaction(tx, { senderUserId: null,
 +            threadId: thread.id, environmentId: null, type: "client/turn/requested",
 +      originPluginId: null,
 +            input: [{ type: "text", text: "Mention", mentions: [] }], p6rMentionedTargets: [person("ada", "Ada")],
@@ -11890,7 +12027,7 @@ index 0000000000..f268732888
 +  });
 +});
 diff --git a/apps/server/test/services/threads/thread-execution-override.test.ts b/apps/server/test/services/threads/thread-execution-override.test.ts
-index 910e4909d3..60fdd042dc 100644
+index 10db28ac03..ad8ea69765 100644
 --- a/apps/server/test/services/threads/thread-execution-override.test.ts
 +++ b/apps/server/test/services/threads/thread-execution-override.test.ts
 @@ -15,6 +15,18 @@ const EMPTY = { modelOverride: null, reasoningLevelOverride: null };
@@ -11912,7 +12049,7 @@ index 910e4909d3..60fdd042dc 100644
    it("accepts an explicit reasoning level supported by the target model", () => {
      expect(
        resolveThreadExecutionOverrideUpdate(registry, {
-@@ -117,6 +129,18 @@ describe("resolveThreadExecutionOverrideUpdate", () => {
+@@ -102,6 +114,18 @@ describe("resolveThreadExecutionOverrideUpdate", () => {
      ).toEqual({ modelOverride: null, reasoningLevelOverride: "xhigh" });
    });
  
@@ -11933,10 +12070,10 @@ index 910e4909d3..60fdd042dc 100644
        resolveThreadExecutionOverrideUpdate(registry, {
 diff --git a/apps/server/test/services/threads/thread-queued-messages.test.ts b/apps/server/test/services/threads/thread-queued-messages.test.ts
 new file mode 100644
-index 0000000000..d9e1a79e24
+index 0000000000..1f58601686
 --- /dev/null
 +++ b/apps/server/test/services/threads/thread-queued-messages.test.ts
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,175 @@
 +import { describe, expect, it } from "vitest";
 +import {
 +  allowsEmptyInitialPendingForkSeed,
@@ -12005,7 +12142,7 @@ index 0000000000..d9e1a79e24
 +    });
 +  });
 +
-+  it("rejects an ordinary later empty row on a forked thread", () => {
++  it("reads an ordinary later empty row on a forked thread without treating it as the seed", () => {
 +    const row = queuedRow({ id: "qmsg_later" });
 +    const initialPendingForkSeedContext = {
 +      leadQueuedMessageId: "qmsg_initial_fork",
@@ -12016,9 +12153,10 @@ index 0000000000..d9e1a79e24
 +    expect(
 +      allowsEmptyInitialPendingForkSeed(row, initialPendingForkSeedContext),
 +    ).toBe(false);
-+    expect(() =>
-+      toThreadQueuedMessage(row, initialPendingForkSeedContext),
-+    ).toThrow("is malformed");
++    // Upstream (#9031) allows empty queued content; it is no fork seed.
++    expect(
++      toThreadQueuedMessage(row, initialPendingForkSeedContext).initialForkSeed,
++    ).toBe(false);
 +    expect(
 +      allowsEmptyInitialPendingForkSeed(queuedRow({ payloadKind: "retry" }), {
 +        ...initialPendingForkSeedContext,
@@ -12112,10 +12250,10 @@ index 0000000000..d9e1a79e24
 +  });
 +});
 diff --git a/apps/server/test/services/threads/thread-runtime-display.test.ts b/apps/server/test/services/threads/thread-runtime-display.test.ts
-index 08b25b7364..4bd3a4555d 100644
+index 7d6cdafabb..b6e1e5729d 100644
 --- a/apps/server/test/services/threads/thread-runtime-display.test.ts
 +++ b/apps/server/test/services/threads/thread-runtime-display.test.ts
-@@ -15,6 +15,7 @@ import {
+@@ -13,6 +13,7 @@ import {
    listThreadsWithPendingInteractionState,
    noopNotifier,
    openSession,
@@ -12123,15 +12261,15 @@ index 08b25b7364..4bd3a4555d 100644
    setQueuedThreadMessageFailureReason,
    upsertHost,
    updateThread,
-@@ -232,6 +233,7 @@ function createThreadListEntry(
- ): ThreadWithPendingInteractionState {
+@@ -233,6 +234,7 @@ function createThreadListEntry(
    return {
      ...args.thread,
+     createdByUserId: "usr_owner",
 +    executionRevision: 0,
      modelOverride: null,
      reasoningLevelOverride: null,
      storageDeletedAt: null,
-@@ -625,6 +627,49 @@ describe("thread runtime display", () => {
+@@ -546,6 +548,49 @@ describe("thread runtime display", () => {
      ] satisfies ThreadRuntimeState[]);
    });
  

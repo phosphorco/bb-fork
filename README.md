@@ -43,7 +43,7 @@ editable current catalog; the Markdown view is generated. Keep it current in the
 same commit as changing the selected queue or its upstream base. See
 [the contributor contract](AGENTS.md) for the checks and review obligation.
 
-The current base is upstream `9fc30ffb5112f00391a135bcede4328c57596c76` (186 commits after the preceding `df9619d8` pin; BB package label 0.50.1). The selected queue contains nine selected capability patches, numbered from 0001. Numbers describe this release's replay order, not permanent patch identities.
+The current base is upstream `d7a3c5d715c00f32decdbaf309e9b74e1ae89de7` (BB release 0.52.0). The selected queue contains nine selected capability patches, numbered from 0001. Numbers describe this release's replay order, not permanent patch identities.
 
 The deployable source is the upstream submodule and `upstream.lock`, the ordered `patches/series` with its checksums, and the exact `result-tree.lock`. Run `scripts/verify`, then `scripts/materialize` to create a fresh build checkout. Build and test from that checkout using the pinned native package manager.
 

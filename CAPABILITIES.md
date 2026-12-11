@@ -4,8 +4,8 @@
 
 This is the selected source delta: **8 capabilities / 9 patches**. It is not a deployment or live-test receipt.
 
-- Reviewed upstream: `9fc30ffb5112f00391a135bcede4328c57596c76`
-- Reviewed result tree: `703cbf858532a046c86ac11675e644b1d06f7194`
+- Reviewed upstream: `d7a3c5d715c00f32decdbaf309e9b74e1ae89de7`
+- Reviewed result tree: `9cc979cdb9a2092379368288279b0e798282b230`
 
 The checker enforces explicit source coverage and review freshness. Each capability digest binds its primary patches and all selected patches touching the same source files, requiring shared-source dependency review. Human review establishes whether explanations and state/API identities are semantically complete. Historical notes remain in [DOWNSTREAM.md](DOWNSTREAM.md).
 
@@ -28,7 +28,9 @@ Existing team history must survive an upstream upgrade without discarding applie
 ### What this delivers
 
 - Existing team history must survive an upstream upgrade without discarding applied receipts or silently skipping newer native schema changes.
-- On upstream 9fc30ffb51 native entries 0000–0172 remain intact. Downstream journal positions 173/174 retain the exact tags, timestamps and SQL hashes from former positions 160/161; journal indexes are not installed receipt identities.
+- On upstream 0.52.0 (d7a3c5d715) native entries 0000–0180 remain intact. Downstream bridge entries 0145_identity_context_bridge and 0146_environment_secret_classification sit at journal positions 181/182 with their exact tags, timestamps and SQL hashes; journal indexes are not installed receipt identities.
+- Downstream threads columns (execution_revision and the retained message_acceptance_sequence/last_visible_human_* history columns) are staged by value in bb_p6r_migration_thread_columns before pending native migrations and restored afterwards, so native table rebuilds such as 0180 cannot drop them; a stage left by an interrupted start is restored on the next start.
+- Installed receipt hashes are validated before any write; migration refuses to start inside a transaction and confirms foreign keys are off before rebuilds. The whole-database foreign_key_check runs only on schema-transition starts. Each startup migration phase is logged with its duration.
 
 ### Responsibility
 
@@ -89,7 +91,7 @@ Existing team history must survive an upstream upgrade without discarding applie
   - Source: `packages/db/drizzle/0146_environment_secret_classification.sql`
 - **Snapshots0173/0174 retain an unbroken native0172 lineage, adding the unchanged identity/facet, execution-revision and queued-author schema first, then explicit environment-secret classification. All native snapshots remain untouched.**
   - Why: Existing team history must survive an upstream upgrade without discarding applied receipts or silently skipping newer native schema changes.
-  - Source: `packages/db/drizzle/meta/0173_snapshot.json`, `packages/db/drizzle/meta/0174_snapshot.json`
+  - Source: `packages/db/drizzle/meta/0181_snapshot.json`, `packages/db/drizzle/meta/0182_snapshot.json`
 - **Downstream tags0145_identity_context_bridge and0146_environment_secret_classification follow native0172 at journal positions173/174. Their SQL, tags, when values and SHA256 identities are unchanged from former160/161 positions. Missing later native migrations apply by timestamp; no applied receipt is renamed or replaced.**
   - Why: Keep source, generated consumers and persisted-state receipts in one coherent cohort.
   - Source: `packages/db/drizzle/meta/_journal.json`
@@ -133,7 +135,7 @@ Existing team history must survive an upstream upgrade without discarding applie
   - Source: `apps/server/src/services/p6r/sidecar-drizzle.config.mjs`
 - **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
   - Why: Protect the accepted behavior and its failure cases across source refreshes. DB facet owner generations/relations and execution overrides are durable state.
-  - Source: `apps/server/test/services/p6r/sidecar-built-artifact.test.ts`
+  - Source: `apps/server/test/services/p6r/sidecar-built-artifact.test.ts`, `packages/db/test/downstream-thread-columns-migration.test.ts`
 - **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
   - Why: Protect the accepted behavior and its failure cases across source refreshes. Server P6R provider-admission/provider-registry resolve actors; invocation-registry owns request/generation lifetimes.
   - Source: `apps/server/test/services/p6r/sidecar-startup-migration.test.ts`
@@ -191,6 +193,7 @@ Existing team history must survive an upstream upgrade without discarding applie
 These identify relevant checks; listing them does not assert that they passed for a deployment.
 
 - Migration tests cover fresh, supported historical and repeat-start cohorts, plus refusal of unsupported installed ledgers before writes.
+- A populated pre-0.52 fixture fails without column staging and passes with it, including repeat start, interrupted-start recovery, wrong-hash refusal and transition-only foreign key checking. bb-next upgraded with 182 -> 190 receipts and unchanged retained counts (54 nonzero execution revisions, 753 acceptance sequences, 62 human originals).
 
 ### Known limitations
 
@@ -206,7 +209,7 @@ Remove bridge logic only when no supported retained database has its exact histo
 
 - [0001-retained-state-and-migrations.patch](patches/0001-retained-state-and-migrations.patch)
 
-Reviewed source digest: `d1d717d8f1761372b25e9497676497ba99e26e0fa95df0f0250fae13f96479e2`
+Reviewed source digest: `e36cdc5343dd756187000024763ad7eff8210251753997257412812fae896cf7`
 
 </details>
 
@@ -418,7 +421,7 @@ Retire custom authorship plumbing when upstream exposes equivalent provenance an
 - [0002-trusted-authorship-and-dispatch.patch](patches/0002-trusted-authorship-and-dispatch.patch)
 - [0009-optimistic-message-authorship.patch](patches/0009-optimistic-message-authorship.patch)
 
-Reviewed source digest: `d59542b55c056178b032e6a5cbdc93621fdb635547d03a1785e8098a20d2ba73`
+Reviewed source digest: `983427d91006e5538b5fd02e339a81a763418abc83ab81a22f610a4531f4a5f3`
 
 </details>
 
@@ -430,7 +433,7 @@ Team plugins need explicit identity, facets and execution contracts without revi
 ### What this delivers
 
 - Team plugins need explicit identity, facets and execution contracts without reviving retired prompt rendering or admission APIs.
-- The fork SDK package version is 0.6.207+phosphor.9fc30ffb.upgrade1: native 0.6.207 compatibility with build metadata naming the selected upstream cohort for the published fork SDK artifact.
+- The fork SDK package version is 0.6.255+phosphor.d7a3c5d7.upgrade1: native 0.6.255 compatibility with build metadata naming the selected upstream cohort for the published fork SDK artifact.
 - Native SDK required list pagination, public Info/rail/outline slots, provider skill reconfiguration and host protocol285 are retained alongside the downstream identity, facet and execution contracts.
 
 ### Responsibility
@@ -577,9 +580,6 @@ Team plugins need explicit identity, facets and execution contracts without revi
   - Why: Protect the accepted behavior and its failure cases across source refreshes. Account Pooler required-external-pool owns relay/token/env contribution; server provider-model catalog owns authenticated facts.
   - Source: `packages/domain/test/stored-thread-event.test.ts`
 - **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
-  - Why: Protect the accepted behavior and its failure cases across source refreshes. Server P6R provider-admission/provider-registry resolve actors; invocation-registry owns request/generation lifetimes.
-  - Source: `packages/domain/test/thread.test.ts`
-- **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
   - Why: Protect the accepted behavior and its failure cases across source refreshes. DB Context Magnet trace/history functions own retained evidence and bounded reads.
   - Source: `packages/host-daemon-contract/test/contract.test.ts`
 - **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
@@ -640,6 +640,7 @@ These identify relevant checks; listing them does not assert that they passed fo
 ### Known limitations
 
 - Build and controlled tests do not substitute for deployed workflow verification.
+- experimental_facets has no remaining plugin caller (Thread Progress is retired); remove the plugin-facing member in a follow-up while keeping the core participant tables.
 
 ### Retirement condition
 
@@ -649,7 +650,7 @@ Retire individual seams as equivalent native SDK contracts become available.
 
 - [0003-shared-plugin-contracts.patch](patches/0003-shared-plugin-contracts.patch)
 
-Reviewed source digest: `3d64a289a20092e2aafd713400ee67230701f235be63abdaedba0de3240ec2e5`
+Reviewed source digest: `9dabde832fffdbcdb799f5f7e513c51a7fbede4f414b0b582f5ebb1b1d48f745`
 
 </details>
 
@@ -663,10 +664,18 @@ Company inference must continue through the configured relay and retain exact pr
 - Company inference must continue through the configured relay and retain exact provider response identities for attribution.
 - Codex app-server, health, installation and usage probes use the native provider CLI environment builder. The downstream Codex launch allow-list is retired: bridge workers start without inherited BB_* names, and the required Account Pool contribution sets BB_ACCOUNT_POOL_EXTERNAL_REQUIRED=1 and blanks the central URL/token. Required mode still refuses a launch without the hop route and selects env_key authentication; usage probes stay suppressed in required mode.
 - The native running-turn approval-preservation and skill reconfiguration implementations remain authoritative. Per-thread storage write grants remain narrowed by upstream; explicit environment credential classification and required relay routing are retained.
+- On 0.52, upstream records provider.env-resolved values only with recordValue. Downstream keeps non-secret values visible: secret classification decides visibility, plugin experimental_secret is optional (an entry with neither classification is treated as secret), machine/project/Git entries set recordValue from their classification, host shell values stay recorded, the provider-env-values history pruner completes without rewriting events, and legacy conversion drops only masked markers. Secret values are omitted rather than written as a masked marker.
 
 ### Responsibility
 
 - Provider launch/configuration owns the relay; provider adapters retain response evidence without changing routing.
+
+### Database model
+
+- **Keeps the native provider-env-values thread pruning policy registered but completes it without rewriting stored provider.env-resolved events.**
+  - Why: Upstream 0.52 strips every recorded value from retained environment events; Phosphor keeps non-secret diagnostic values visible and never recorded credential values.
+  - State/API identities: `provider-env-values`, `PROVIDER_ENV_VALUE_PRUNING_DISABLED`
+  - Source: `packages/db/src/data/thread-pruning.ts`
 
 ### Core SDK and APIs
 
@@ -725,15 +734,20 @@ Company inference must continue through the configured relay and retain exact pr
   - Visibility: private
   - State/API identities: `codexHandledThreadItemSchema`
   - Source: `plugins/provider-codex/src/schemas.ts`
+- **Legacy provider.env-resolved reads keep ordinary recorded values and drop only legacy masked markers.**
+  - Why: Upstream 0.52 strips every value from legacy environment events on read; Phosphor keeps non-secret diagnostic values visible.
+  - Visibility: internal
+  - State/API identities: `convertLegacyStoredThreadEvent`, `provider.env-resolved`
+  - Source: `packages/domain/src/legacy-thread-events.ts`
 
 ### Other affected areas
 
 - **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
   - Why: Protect the accepted behavior and its failure cases across source refreshes. Machine environment storage/settings and host sync own explicit classification.
-  - Source: `apps/host-daemon/src/app.test.ts`
+  - Source: `apps/host-daemon/src/app.test.ts`, `packages/db/test/data/provider-env-value-pruning.test.ts`, `packages/domain/test/legacy-thread-events.test.ts`
 - **Host execution and server/daemon transport. Core machine/project entries and plugin environment contributions carry explicit authentication-secret classification with the chosen value, provenance and reason. Ordinary environment values remain visible.**
   - Why: Machine environment storage/settings and host sync own explicit classification. Plugin contribution resolver and host/runtime command preparation carry winning value plus provenance. Domain diagnostic projection owns masking at shared readers; raw retained source records are not rewritten.
-  - Source: `apps/host-daemon/src/app.ts`
+  - Source: `apps/host-daemon/src/app.ts`, `apps/server/src/services/threads/thread-runtime-config.ts`
 - **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
   - Why: Protect the accepted behavior and its failure cases across source refreshes. DB Context Magnet trace/history functions own retained evidence and bounded reads.
   - Source: `apps/host-daemon/src/command-dispatch.test.ts`
@@ -974,7 +988,7 @@ Retire relay patches only when native provider configuration enforces the same d
 
 - [0004-inference-relay-and-provider-evidence.patch](patches/0004-inference-relay-and-provider-evidence.patch)
 
-Reviewed source digest: `682411acd88084513ad4ba49c68c5093e0f93bd80f0b507d231acf4d8f07ac1c`
+Reviewed source digest: `a3176d5a92234590d4616158da80b5ca12c6dfe5225229074b1d2ea23397a7e3`
 
 </details>
 
@@ -999,7 +1013,7 @@ Shared-team navigation, mentions and copyable errors must survive native upstrea
   - Source: `apps/app/src/components/dialogs/RemotePathBrowser.createFolder.test.tsx`
 - **Native client presentation and cache lifecycle. Core machine/project entries and plugin environment contributions carry explicit authentication-secret classification with the chosen value, provenance and reason. Ordinary environment values remain visible.**
   - Why: Machine environment storage/settings and host sync own explicit classification. Plugin contribution resolver and host/runtime command preparation carry winning value plus provenance. Domain diagnostic projection owns masking at shared readers; raw retained source records are not rewritten.
-  - Source: `apps/app/src/components/settings/MachineEnvironmentImportDialog.tsx`
+  - Source: `apps/app/src/components/settings/MachineEnvironmentImportDialog.tsx`, `apps/app/src/components/settings/SettingsPage.tsx`
 - **Native client presentation and cache lifecycle. Core machine/project entries and plugin environment contributions carry explicit authentication-secret classification with the chosen value, provenance and reason. Ordinary environment values remain visible.**
   - Why: Machine environment storage/settings and host sync own explicit classification. Plugin contribution resolver and host/runtime command preparation carry winning value plus provenance. Domain diagnostic projection owns masking at shared readers; raw retained source records are not rewritten.
   - Source: `apps/app/src/components/settings/MachineEnvironmentSettings.stories.tsx`
@@ -1118,7 +1132,7 @@ Retire individual UI seams when native SDK surfaces supply the same information.
 
 - [0005-team-navigation-and-diagnostics.patch](patches/0005-team-navigation-and-diagnostics.patch)
 
-Reviewed source digest: `13c9062478abca6a89f087ccb92cd08d75dbfc94bbc2c7b3416e1f530626d2ff`
+Reviewed source digest: `8641e8a7dec8fb8510447c29a4419218b664aa0d9f17a24e5907ea12a1a9688d`
 
 </details>
 
@@ -1134,6 +1148,7 @@ Company startup policy must preserve valid native realtime traffic while avoidin
 - For idle/pending live threads, the existing idle queue sweep reconciles persisted interaction/provisioning waits against current native state before ordinary automatic dispatch; stale wake evidence cannot strand accepted work. Manual-stop and dispatch guards remain authoritative.
 - Native persisted thread-lifecycle restart recovery runs once before ingress; other startup recovery remains detached after transactional listener binding. The removed native connect-next tunnel ingress no longer participates in shutdown.
 - Native #8200 already detaches machine-provider recovery. The residual preserves the once-before-ingress thread-lifecycle barrier and listener-bound detached recovery, dedicated Tailnet identity ingress, and serverNoContextTakeover small-frame threshold semantics.
+- On 0.52 the launcher waits up to 600 s for server health so a long first migration on a large retained database is not killed and retried. The downstream Electron security pin is retired: upstream ships Electron 45.6.1.
 
 ### Responsibility
 
@@ -1168,15 +1183,17 @@ Company startup policy must preserve valid native realtime traffic while avoidin
   - Visibility: private
   - State/API identities: `readRequiredExternalModelCatalog`
   - Source: `apps/server/src/services/providers/required-external-model-catalog.ts`
+- **Provider environment entries may omit experimental_secret; an entry with neither experimental_secret nor recordValue is treated as secret. Plugin RPC handlers receive the upstream experimental_user.**
+  - Why: Upstream-only plugins such as Account Pooler classify through recordValue; requiring the downstream field would reject their contributions at runtime.
+  - Visibility: public
+  - State/API identities: `ExperimentalPluginProviderEnvEntry.experimental_secret`, `experimental_user`
+  - Source: `packages/plugin-sdk/src/backend-contract.ts`
 
 ### Other affected areas
 
-- **Dependency and package/export metadata needed by this capability.**
-  - Why: Bind consumers and native/runtime prerequisites to the selected implementation rather than an unrelated ambient version.
-  - Source: `apps/desktop/package.json`
 - **Desktop process and browser lifecycle. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.**
   - Why: Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites.
-  - Source: `apps/desktop/scripts/packaged-app-launch.mjs`
+  - Source: `apps/desktop/scripts/packaged-app-launch.mjs`, `apps/server/src/services/plugins/thread-tool-call.ts`
 - **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
   - Why: Protect the accepted behavior and its failure cases across source refreshes. Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config.
   - Source: `apps/desktop/test/packaged-app-launch.test.ts`
@@ -1317,7 +1334,7 @@ Retire the compression option correction when upstream supplies equivalent small
 
 - [0006-service-lifecycle-and-transport.patch](patches/0006-service-lifecycle-and-transport.patch)
 
-Reviewed source digest: `d1d717d8f1761372b25e9497676497ba99e26e0fa95df0f0250fae13f96479e2`
+Reviewed source digest: `ba9140bf1a30e0eb777fad140cff66eed83c6de46750d70f7a4baf2f4452e6b6`
 
 </details>
 
@@ -1331,6 +1348,7 @@ The selected native server, CLI, daemon and SDK must build as one cohort and ret
 - The selected native server, CLI, daemon and SDK must build as one cohort and retain native sandbox and dependency policy.
 - Upstream owns generated SDK API indexes and the declaration-derived documentation check; downstream tests use the testing-only event reader and the native thread-status helper.
 - Startup regression coverage requires an unsupported future __drizzle_migrations receipt to throw before initDb returns, preserving the complete persistent schema and rows instead of merely logging a warning.
+- Modal sandbox Tailnet networking is retired: no deployment uses Modal sandboxes. Downstream fixtures follow upstream 0.52's required request context, user ids, recordValue and steer fields.
 
 ### Responsibility
 
@@ -1358,7 +1376,7 @@ The selected native server, CLI, daemon and SDK must build as one cohort and ret
   - Source: `.oxlintrc.json`
 - **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
   - Why: Protect the accepted behavior and its failure cases across source refreshes. Machine environment storage/settings and host sync own explicit classification.
-  - Source: `apps/cli/src/__tests__/command-output/machine-environment.test.ts`
+  - Source: `apps/cli/src/__tests__/command-output/machine-environment.test.ts`, `apps/server/test/threads/turn-failed-retry.test.ts`
 - **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
   - Why: Protect the accepted behavior and its failure cases across source refreshes. Server P6R provider-admission/provider-registry resolve actors; invocation-registry owns request/generation lifetimes.
   - Source: `apps/cli/src/__tests__/command-output/thread-organization.test.ts`
@@ -1521,39 +1539,6 @@ The selected native server, CLI, daemon and SDK must build as one cohort and ret
 - **Guides and references describe the capability and its consumer/maintenance obligations.**
   - Why: Make the owning contract and recovery/retirement requirements discoverable without treating historical receipts as current runtime proof.
   - Source: `plugins/bb-guide/skills/bb-plugin-authoring/references/providers.md`
-- **Native environment-modal-sandbox plugin. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.**
-  - Why: Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites.
-  - Source: `plugins/environment-modal-sandbox/Dockerfile`
-- **Guides and references describe the capability and its consumer/maintenance obligations.**
-  - Why: Make the owning contract and recovery/retirement requirements discoverable without treating historical receipts as current runtime proof.
-  - Source: `plugins/environment-modal-sandbox/README.md`
-- **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
-  - Why: Protect the accepted behavior and its failure cases across source refreshes. Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config.
-  - Source: `plugins/environment-modal-sandbox/configuration.test.ts`
-- **Native environment-modal-sandbox plugin. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.**
-  - Why: Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites.
-  - Source: `plugins/environment-modal-sandbox/configuration.ts`
-- **Native environment-modal-sandbox plugin. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.**
-  - Why: Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites.
-  - Source: `plugins/environment-modal-sandbox/debug-sandbox.ts`
-- **Native environment-modal-sandbox plugin. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.**
-  - Why: Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites.
-  - Source: `plugins/environment-modal-sandbox/providers/modal/backend.ts`
-- **Native environment-modal-sandbox plugin. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.**
-  - Why: Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites.
-  - Source: `plugins/environment-modal-sandbox/providers/modal/client.ts`
-- **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
-  - Why: Protect the accepted behavior and its failure cases across source refreshes. Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config.
-  - Source: `plugins/environment-modal-sandbox/providers/modal/image.test.ts`
-- **Native environment-modal-sandbox plugin. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.**
-  - Why: Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites.
-  - Source: `plugins/environment-modal-sandbox/providers/modal/tailnet.ts`
-- **Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.**
-  - Why: Protect the accepted behavior and its failure cases across source refreshes. Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config.
-  - Source: `plugins/environment-modal-sandbox/server.test.ts`
-- **Guides and references describe the capability and its consumer/maintenance obligations.**
-  - Why: Make the owning contract and recovery/retirement requirements discoverable without treating historical receipts as current runtime proof.
-  - Source: `plugins/environment-modal-sandbox/skills/modal-sandboxes/SKILL.md`
 - **Native plugin-api-docs plugin. A configured identity provider enriches request-scoped actors; configured Serve ownership can select the Tailnet provider automatically. A dedicated loopback Tailnet ingress keeps that route distinct from local CLI ingress.**
   - Why: Server P6R provider-admission/provider-registry resolve actors; invocation-registry owns request/generation lifetimes. Native request/authorship and external-contribution capture accepted snapshots; sidecar-store retains contributions/attempts; thread events retain native author/editor arrays. Plugin runtime owns registration, activation, retirement and transport error mapping.
   - Source: `plugins/plugin-api-docs/src/surfaces.ts`
@@ -1592,7 +1577,7 @@ The selected native server, CLI, daemon and SDK must build as one cohort and ret
   - Source: `packages/agent-runtime/src/runtime.ts`
 - **Target-cohort regression fixtures cover batch compaction author selection, native full/delta timelines, exact retained migration hashes and snapshot lineage, explicit secret flags, provider evidence, native signatures, SDK compatibility metadata and machine sender envelopes.**
   - Why: Adopt native interfaces without discarding retained behavior. The Claude current lanes are regenerated by the native offline replay wrapper with temporary provider configuration; no live provider prompts are issued. Test paths identify instruments; the SQL ownership, native Electron prebuild and temporary-directory discovery limits remain disclosed.
-  - Source: `apps/app/src/components/sidebar/SidebarNavigationRail.test.tsx`, `apps/app/src/hooks/mutations/thread-pin-mutations.test.tsx`, `apps/app/src/lib/plugin-navigation-hooks.test.tsx`, `apps/cli/src/__tests__/bb-cli-skill-coverage.test.ts`, `apps/server/test/environments/environment-provisioning.test.ts`, `apps/server/test/public/public-thread-context-clear-dispatch.test.ts`, `apps/server/test/services/p6r/native-acceptance.test.ts`, `apps/server/test/services/threads/test-fault-barriers.test.ts`, `packages/agent-runtime/src/runtime.codex-topology.test.ts`, `packages/agent-runtime/src/runtime.lifecycle.test.ts`, `packages/agent-runtime/src/runtime.recovery.test.ts`, `packages/db/scripts/query-costs/credentials-attachments-cases.ts`, `packages/db/test/data/threads.test.ts`, `packages/db/test/diff-viewed-handoff-migration.test.ts`, `packages/db/test/environment-classification-migration.test.ts`, `packages/db/test/migrate.test.ts`, `packages/db/test/migration-journal.test.ts`, `packages/db/test/schema.test.ts`, `packages/plugin-sdk/src/__tests__/version.test.ts`, `packages/plugin-sdk/src/testing/fake-plugin-host.ts`, `packages/provider-bridge-protocol/recordings/claude-code/approval-allow/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/approval-deny/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/auth-failure/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/compaction/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/fork/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/plan-mode/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/resume/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/steer/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/stop-interrupt/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/subagent/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/turn-tools/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/user-question/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/web-search/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/row-counts.json`, `packages/server-contract/test/contract.test.ts`, `plugins/account-pool/src/server.test.ts`, `tests/integration/fake/recovery/reconnect-open-work.test.ts`, `tests/integration/fake/smoke/non-user-steer-approvals.test.ts`
+  - Source: `apps/app/src/components/sidebar/SidebarNavigationRail.test.tsx`, `apps/app/src/hooks/mutations/thread-pin-mutations.test.tsx`, `apps/app/src/lib/plugin-navigation-hooks.test.tsx`, `apps/cli/src/__tests__/bb-cli-skill-coverage.test.ts`, `apps/server/test/environments/environment-provisioning.test.ts`, `apps/server/test/public/public-thread-context-clear-dispatch.test.ts`, `apps/server/test/services/p6r/native-acceptance.test.ts`, `apps/server/test/services/threads/test-fault-barriers.test.ts`, `packages/agent-runtime/src/runtime.codex-topology.test.ts`, `packages/agent-runtime/src/runtime.recovery.test.ts`, `packages/db/scripts/query-costs/credentials-attachments-cases.ts`, `packages/db/test/data/threads.test.ts`, `packages/db/test/diff-viewed-handoff-migration.test.ts`, `packages/db/test/environment-classification-migration.test.ts`, `packages/db/test/migrate.test.ts`, `packages/db/test/migration-journal.test.ts`, `packages/db/test/schema.test.ts`, `packages/plugin-sdk/src/__tests__/version.test.ts`, `packages/plugin-sdk/src/testing/fake-plugin-host.ts`, `packages/provider-bridge-protocol/recordings/claude-code/approval-allow/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/approval-deny/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/auth-failure/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/compaction/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/fork/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/plan-mode/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/steer/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/subagent/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/turn-tools/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/user-question/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/web-search/bridge→runtime.current.ndjson`, `packages/server-contract/test/contract.test.ts`, `plugins/account-pool/src/server.test.ts`, `tests/integration/fake/recovery/reconnect-open-work.test.ts`, `tests/integration/fake/smoke/non-user-steer-approvals.test.ts`
 - **Use native shared SettingsSection and keep the retained p6rIdentity route as an internal settings section.**
   - Why: The native SDK settings-section union intentionally covers public destinations; internal Identity settings remain usable without widening that SDK contract.
   - Source: `apps/app/src/components/settings/P6rIdentitySettingsSection.tsx`, `apps/app/src/components/settings/settings-sections.ts`
@@ -1614,18 +1599,21 @@ The selected native server, CLI, daemon and SDK must build as one cohort and ret
 - **Migrated-SQLite regression covers repeated request IDs, earliest legacy attribution absence, missing requests and foreign-thread isolation; present/missing query-cost cases document inherited JSON history growth.**
   - Why: An earliest request must never borrow later authors, editors or mention targets. The same fixture fails before the repair and passes after; native acceptance-bounded semantics remain unchanged.
   - Source: `apps/server/test/services/p6r/retry-attribution.p6r.test.ts`, `packages/db/scripts/query-costs/events-cases.ts`
+- **Generated fixtures and baselines regenerated for the downstream wire, provider events and SDK on 0.52.**
+  - Why: Keep generated outputs consistent with the retained capability changes.
+  - Source: `packages/host-daemon-contract/protocol-fingerprint.json`, `packages/provider-bridge-protocol/recordings/claude-code/resume/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/stop-interrupt/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/row-counts.json`, `plugins/bb-harness/skills/bb-sdk/SKILL.md`, `plugins/bb-harness/skills/bb-sdk/references/full/threads.experimental_preflightExecutionOverrides.md`, `plugins/bb-harness/skills/bb-sdk/references/full/threads.queryFacets.md`, `plugins/bb-harness/skills/bb-sdk/references/full/threads.queuedMessages.create.md`, `plugins/bb-harness/skills/bb-sdk/references/full/threads.queuedMessages.update.md`, `plugins/bb-harness/skills/bb-sdk/references/full/threads.send.md`, `plugins/bb-harness/skills/bb-sdk/references/projects.md`, `plugins/bb-harness/skills/bb-sdk/references/system.md`, `plugins/bb-harness/skills/bb-sdk/references/threads.md`, `plugins/bb-harness/skills/bb-sdk/references/threads.queue.md`, `plugins/bb-harness/skills/bb-sdk/references/threads.queuedMessages.md`, `plugins/bb-harness/skills/bb-sdk/references/threads.types.md`, `plugins/bb-harness/src/generated/sdk-catalog.snapshot.json`
 
 ### Verification references
 
 These identify relevant checks; listing them does not assert that they passed for a deployment.
 
-- Current exact runtime tree: typecheck122/122, production build65/65, lint61/61 and events query-cost harness pass. Final full suite121/124 tasks with five rigorously classified assertions across three packages; exact receipts and limitations in DOWNSTREAM.md. Source checks do not establish live acceptance.
+- 0.52 candidate: full typecheck 127/127, production build 78/78 with the service Node 26.14, fresh-data smoke start healthy with the daemon package delivered. Tests: db, domain, agent-runtime, plugin-sdk, thread-view, sdk, server-contract, account-pool, provider-claude-code and server (5,013 passed) green except known exceptions: three host-daemon command-discovery fixtures under /tmp, one plugin-install golden hash in unchanged upstream code, and the retained SQL ownership guard.
 
 ### Known limitations
 
 - Build and controlled tests do not substitute for deployed workflow verification.
 - Historical qualification counts predate upstream9fc30ffb. Current exact-cohort checks are recorded in DOWNSTREAM.md and delivery evidence; clean replay alone is not behavioral or installed-state proof.
-- Native SQL ownership guard remains red for107 retained occurrences across server.ts(3), participant-projection.ts(11), sidecar-migrate.ts(1), sidecar-schema.ts(1), sidecar-store.ts(88) and thread-facet-query.ts(3). Exact native instrument SHA256600133bc6f3f1634bde2c4189f9206399cb07775c8acdc16556b9ac279b7fa20 reports336 on old selected tree31bd31c6872bed7229844b02b14ac1da58e8ac9b. All107 target call/import/property expressions match old expressions by source path and token sequence/multiplicity, ignoring only trivia/optional trailing commas. No new outside-owner SQL query, guard exception or weakened expectation is installed; the new original-request lookup is DB-owned and query-cost-qualified.
+- Native SQL ownership guard remains red for 104 retained occurrences, all in retained P6R modules (the Tailnet ingress gate now uses upstream host lookups): participant-projection.ts(11), sidecar-migrate.ts(1), sidecar-schema.ts(1), sidecar-store.ts(88) and thread-facet-query.ts(3). Exact native instrument SHA256600133bc6f3f1634bde2c4189f9206399cb07775c8acdc16556b9ac279b7fa20 reports336 on old selected tree31bd31c6872bed7229844b02b14ac1da58e8ac9b. All107 target call/import/property expressions match old expressions by source path and token sequence/multiplicity, ignoring only trivia/optional trailing commas. No new outside-owner SQL query, guard exception or weakened expectation is installed; the new original-request lookup is DB-owned and query-cost-qualified.
 
 ### Retirement condition
 
@@ -1635,7 +1623,7 @@ Reevaluate every integration adjustment on the next upstream upgrade rather than
 
 - [0007-integration-and-verification.patch](patches/0007-integration-and-verification.patch)
 
-Reviewed source digest: `7058e0a8bc8650d036d42688371b97f7983a3ad498979847d0211e29d8077c3e`
+Reviewed source digest: `852071cc22dd657842436f8f276a9b386d0a21ce7b3bd9f607f62725351819ab`
 
 </details>
 
@@ -1677,6 +1665,6 @@ Retire this wording patch when native guide configuration supports the same text
 
 - [0008-prompt-wording.patch](patches/0008-prompt-wording.patch)
 
-Reviewed source digest: `adc9a29eacfaa1ecaf6a05710de32c2b47409f612bad2f4aee9b2cb0d62e9452`
+Reviewed source digest: `d86fde533cfb278d81f83b33d18acb2ed2b2483a962e49ea13ba69dfd3c6d642`
 
 </details>

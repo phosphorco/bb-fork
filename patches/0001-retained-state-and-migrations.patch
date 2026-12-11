@@ -1,8 +1,82 @@
-From 572e984525c8e7dd6a2f297930e402681ce792b5 Mon Sep 17 00:00:00 2001
+From 39421576b3b9414985ea1dce29c919a7bdfe83d7 Mon Sep 17 00:00:00 2001
 From: Cole Lawrence <cole@colelawrence.com>
 Date: Fri, 13 Nov 2026 20:23:59 -0300
 Subject: [PATCH] Retained state and migrations
 
+---
+ .../p6r/drizzle/0000_lying_energizer.sql      |   51 +
+ .../p6r/drizzle/0001_aromatic_leopardon.sql   |    4 +
+ .../drizzle/0002_pending_queued_dispatch.sql  |    9 +
+ .../drizzle/0003_participant_watermarks.sql   |    9 +
+ .../p6r/drizzle/meta/0000_snapshot.json       |  343 +
+ .../p6r/drizzle/meta/0001_snapshot.json       |  367 +
+ .../p6r/drizzle/meta/0002_snapshot.json       |  420 +
+ .../p6r/drizzle/meta/0003_snapshot.json       |  479 ++
+ .../services/p6r/drizzle/meta/_journal.json   |   34 +
+ .../services/p6r/sidecar-drizzle.config.mjs   |    6 +
+ .../src/services/p6r/sidecar-migrate.ts       |   14 +
+ .../server/src/services/p6r/sidecar-schema.ts |  126 +
+ apps/server/src/services/p6r/sidecar-store.ts |  696 ++
+ ...d-cache-equivalence-thread-columns.test.ts |    1 +
+ .../p6r/sidecar-built-artifact.test.ts        |   93 +
+ .../p6r/sidecar-startup-migration.test.ts     |   20 +
+ .../test/services/p6r/sidecar-store.test.ts   |  297 +
+ .../drizzle/0145_identity_context_bridge.sql  |  186 +
+ ...0146_environment_secret_classification.sql |    1 +
+ packages/db/drizzle/meta/0181_snapshot.json   | 6978 ++++++++++++++++
+ packages/db/drizzle/meta/0182_snapshot.json   | 6985 +++++++++++++++++
+ packages/db/drizzle/meta/_journal.json        |   14 +
+ packages/db/src/data/events.ts                |   47 +
+ packages/db/src/data/index.ts                 |    1 +
+ .../db/src/data/project-execution-defaults.ts |    2 +-
+ .../db/src/data/queued-thread-messages.ts     |   44 +
+ packages/db/src/data/thread-facets.ts         |  503 ++
+ packages/db/src/data/threads.ts               |  163 +-
+ packages/db/src/migrate.ts                    | 1258 ++-
+ packages/db/src/schema.ts                     |  134 +
+ packages/db/test/data/events.test.ts          |   21 +-
+ .../test/data/queued-thread-messages.test.ts  |   37 +
+ packages/db/test/data/threads.test.ts         |   98 +
+ ...ownstream-thread-columns-migration.test.ts |  189 +
+ ...vironment-classification-migration.test.ts |  176 +
+ .../0119_soft_pandemic.sql                    |  102 +
+ .../0120_early_virginia_dare.sql              |   33 +
+ .../0121_sticky_king_bedlam.sql               |    4 +
+ .../0122_living_quasimodo.sql                 |   49 +
+ packages/db/test/helpers/rewind.ts            |   35 +
+ packages/db/test/migrate.test.ts              | 1288 ++-
+ .../pane-focus-bindings-migration.test.ts     |    2 +
+ .../queued-message-state-migration.test.ts    |    2 +
+ .../sidebar-installation-defaults.test.ts     |    2 +
+ .../db/test/thread-drafts-migration.test.ts   |    2 +
+ 45 files changed, 21161 insertions(+), 164 deletions(-)
+ create mode 100644 apps/server/src/services/p6r/drizzle/0000_lying_energizer.sql
+ create mode 100644 apps/server/src/services/p6r/drizzle/0001_aromatic_leopardon.sql
+ create mode 100644 apps/server/src/services/p6r/drizzle/0002_pending_queued_dispatch.sql
+ create mode 100644 apps/server/src/services/p6r/drizzle/0003_participant_watermarks.sql
+ create mode 100644 apps/server/src/services/p6r/drizzle/meta/0000_snapshot.json
+ create mode 100644 apps/server/src/services/p6r/drizzle/meta/0001_snapshot.json
+ create mode 100644 apps/server/src/services/p6r/drizzle/meta/0002_snapshot.json
+ create mode 100644 apps/server/src/services/p6r/drizzle/meta/0003_snapshot.json
+ create mode 100644 apps/server/src/services/p6r/drizzle/meta/_journal.json
+ create mode 100644 apps/server/src/services/p6r/sidecar-drizzle.config.mjs
+ create mode 100644 apps/server/src/services/p6r/sidecar-migrate.ts
+ create mode 100644 apps/server/src/services/p6r/sidecar-schema.ts
+ create mode 100644 apps/server/src/services/p6r/sidecar-store.ts
+ create mode 100644 apps/server/test/services/p6r/sidecar-built-artifact.test.ts
+ create mode 100644 apps/server/test/services/p6r/sidecar-startup-migration.test.ts
+ create mode 100644 apps/server/test/services/p6r/sidecar-store.test.ts
+ create mode 100644 packages/db/drizzle/0145_identity_context_bridge.sql
+ create mode 100644 packages/db/drizzle/0146_environment_secret_classification.sql
+ create mode 100644 packages/db/drizzle/meta/0181_snapshot.json
+ create mode 100644 packages/db/drizzle/meta/0182_snapshot.json
+ create mode 100644 packages/db/src/data/thread-facets.ts
+ create mode 100644 packages/db/test/downstream-thread-columns-migration.test.ts
+ create mode 100644 packages/db/test/environment-classification-migration.test.ts
+ create mode 100644 packages/db/test/fixtures/legacy-identity-context-magnet/0119_soft_pandemic.sql
+ create mode 100644 packages/db/test/fixtures/legacy-identity-context-magnet/0120_early_virginia_dare.sql
+ create mode 100644 packages/db/test/fixtures/legacy-identity-context-magnet/0121_sticky_king_bedlam.sql
+ create mode 100644 packages/db/test/fixtures/legacy-identity-context-magnet/0122_living_quasimodo.sql
 
 diff --git a/apps/server/src/services/p6r/drizzle/0000_lying_energizer.sql b/apps/server/src/services/p6r/drizzle/0000_lying_energizer.sql
 new file mode 100644
@@ -2648,10 +2722,10 @@ index 0000000000..6bb4d4d3fc
 +  return row === undefined ? null : receiptFromRow(row, operationNamespace, operationId);
 +}
 diff --git a/apps/server/test/public/thread-derived-cache-equivalence-thread-columns.test.ts b/apps/server/test/public/thread-derived-cache-equivalence-thread-columns.test.ts
-index c56f831336..beb68cdad0 100644
+index 20d444c478..2dd45cb215 100644
 --- a/apps/server/test/public/thread-derived-cache-equivalence-thread-columns.test.ts
 +++ b/apps/server/test/public/thread-derived-cache-equivalence-thread-columns.test.ts
-@@ -74,6 +74,7 @@ const THREAD_COLUMN_CHANGES: {
+@@ -82,6 +82,7 @@ const THREAD_COLUMN_CHANGES: {
    latestAttentionAt: () => ({ latestAttentionAt: LATER }),
    createdAt: () => ({ createdAt: LATER }),
    updatedAt: () => ({ updatedAt: LATER }),
@@ -2786,10 +2860,11 @@ index 0000000000..e3e048d86c
 +});
 diff --git a/apps/server/test/services/p6r/sidecar-store.test.ts b/apps/server/test/services/p6r/sidecar-store.test.ts
 new file mode 100644
-index 0000000000..57147577fe
+index 0000000000..f4aac90445
 --- /dev/null
 +++ b/apps/server/test/services/p6r/sidecar-store.test.ts
-@@ -0,0 +1,296 @@
+@@ -0,0 +1,297 @@
++import { getOwnerUserId } from "@bb/db";
 +import { createMigratedConnection } from "@bb/db/testing";
 +import { expect, describe, it } from "vitest";
 +import { appendDaemonEventsInTransaction, createProject, createThread, noopNotifier, upsertHost } from "@bb/db";
@@ -2822,7 +2897,7 @@ index 0000000000..57147577fe
 +    name: "Project",
 +    source: { hostId: host.id, path: "/project", type: "local_path" },
 +  });
-+  const thread = createThread(db, noopNotifier, {
++  const thread = createThread(db, noopNotifier, { createdByUserId: getOwnerUserId(db),
 +    environmentId: null,
 +    projectId: project.id,
 +    providerId: "provider",
@@ -3286,18 +3361,159 @@ index 0000000000..77c71ee838
 @@ -0,0 +1 @@
 +ALTER TABLE `environment_variables` ADD `secret` integer NOT NULL;
 \ No newline at end of file
-diff --git a/packages/db/drizzle/meta/0173_snapshot.json b/packages/db/drizzle/meta/0173_snapshot.json
+diff --git a/packages/db/drizzle/meta/0181_snapshot.json b/packages/db/drizzle/meta/0181_snapshot.json
 new file mode 100644
-index 0000000000..40311bb442
+index 0000000000..c9329beca3
 --- /dev/null
-+++ b/packages/db/drizzle/meta/0173_snapshot.json
-@@ -0,0 +1,6560 @@
++++ b/packages/db/drizzle/meta/0181_snapshot.json
+@@ -0,0 +1,6978 @@
 +{
 +  "version": "6",
 +  "dialect": "sqlite",
 +  "id": "bf13cc67-706e-4dbf-91e3-cbc19b9cc173",
-+  "prevId": "f331003c-7076-4d53-8afb-441d31059fa2",
++  "prevId": "3a9880af-1305-4c74-840d-3a3bb3021380",
 +  "tables": {
++    "access_credentials": {
++      "name": "access_credentials",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "text",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "user_id": {
++          "name": "user_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "kind": {
++          "name": "kind",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "label": {
++          "name": "label",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "token_hash": {
++          "name": "token_hash",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "dpop_jkt": {
++          "name": "dpop_jkt",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "parent_id": {
++          "name": "parent_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "secure_only": {
++          "name": "secure_only",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "origin": {
++          "name": "origin",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "last_used_at": {
++          "name": "last_used_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "expires_at": {
++          "name": "expires_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "access_credentials_token_hash_unique": {
++          "name": "access_credentials_token_hash_unique",
++          "columns": [
++            "token_hash"
++          ],
++          "isUnique": true
++        },
++        "access_credentials_parent_idx": {
++          "name": "access_credentials_parent_idx",
++          "columns": [
++            "parent_id"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {
++        "access_credentials_user_id_users_id_fk": {
++          "name": "access_credentials_user_id_users_id_fk",
++          "tableFrom": "access_credentials",
++          "tableTo": "users",
++          "columnsFrom": [
++            "user_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "access_credentials_parent_id_access_credentials_id_fk": {
++          "name": "access_credentials_parent_id_access_credentials_id_fk",
++          "tableFrom": "access_credentials",
++          "tableTo": "access_credentials",
++          "columnsFrom": [
++            "parent_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {
++        "access_credentials_kind_shape_check": {
++          "name": "access_credentials_kind_shape_check",
++          "value": "(\"access_credentials\".\"kind\" = 'device') = (\"access_credentials\".\"dpop_jkt\" IS NOT NULL AND \"access_credentials\".\"token_hash\" IS NULL) AND (\"access_credentials\".\"kind\" = 'device-browser') = (\"access_credentials\".\"parent_id\" IS NOT NULL)"
++        }
++      }
++    },
 +    "app_settings": {
 +      "name": "app_settings",
 +      "columns": {
@@ -4787,6 +5003,13 @@ index 0000000000..40311bb442
 +          "notNull": false,
 +          "autoincrement": false
 +        },
++        "owner_thread_id": {
++          "name": "owner_thread_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
 +        "machine_inputs": {
 +          "name": "machine_inputs",
 +          "type": "text",
@@ -4918,6 +5141,41 @@ index 0000000000..40311bb442
 +          "notNull": false,
 +          "autoincrement": false
 +        },
++        "machine_kind": {
++          "name": "machine_kind",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "os": {
++          "name": "os",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "machine_model": {
++          "name": "machine_model",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "machine_kind_override": {
++          "name": "machine_kind_override",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "notify_when_offline": {
++          "name": "notify_when_offline",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
 +        "created_at": {
 +          "name": "created_at",
 +          "type": "integer",
@@ -4956,6 +5214,14 @@ index 0000000000..40311bb442
 +          ],
 +          "isUnique": true,
 +          "where": "\"hosts\".\"destroyed_at\" is null"
++        },
++        "hosts_owner_thread_idx": {
++          "name": "hosts_owner_thread_idx",
++          "columns": [
++            "owner_thread_id"
++          ],
++          "isUnique": false,
++          "where": "\"hosts\".\"owner_thread_id\" IS NOT NULL"
 +        }
 +      },
 +      "foreignKeys": {},
@@ -5214,21 +5480,6 @@ index 0000000000..40311bb442
 +          "notNull": true,
 +          "autoincrement": false,
 +          "default": true
-+        },
-+        "enabled_follows_default": {
-+          "name": "enabled_follows_default",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": true,
-+          "autoincrement": false,
-+          "default": false
-+        },
-+        "removed_at": {
-+          "name": "removed_at",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
 +        },
 +        "installed_at": {
 +          "name": "installed_at",
@@ -6002,6 +6253,65 @@ index 0000000000..40311bb442
 +          "name": "plugin_settings_plugin_id_key_pk"
 +        }
 +      },
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "plugin_source_installs": {
++      "name": "plugin_source_installs",
++      "columns": {
++        "plugin_id": {
++          "name": "plugin_id",
++          "type": "text",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "source_id": {
++          "name": "source_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "source_name": {
++          "name": "source_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "installed_by": {
++          "name": "installed_by",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {
++        "plugin_source_installs_plugin_id_plugins_id_fk": {
++          "name": "plugin_source_installs_plugin_id_plugins_id_fk",
++          "tableFrom": "plugin_source_installs",
++          "tableTo": "plugins",
++          "columnsFrom": [
++            "plugin_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
 +      "uniqueConstraints": {},
 +      "checkConstraints": {}
 +    },
@@ -7061,6 +7371,13 @@ index 0000000000..40311bb442
 +          "notNull": false,
 +          "autoincrement": false
 +        },
++        "sender_user_id": {
++          "name": "sender_user_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
 +        "origin": {
 +          "name": "origin",
 +          "type": "text",
@@ -7377,6 +7694,19 @@ index 0000000000..40311bb442
 +            "id"
 +          ],
 +          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "queued_thread_messages_sender_user_id_users_id_fk": {
++          "name": "queued_thread_messages_sender_user_id_users_id_fk",
++          "tableFrom": "queued_thread_messages",
++          "tableTo": "users",
++          "columnsFrom": [
++            "sender_user_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
 +          "onUpdate": "no action"
 +        }
 +      },
@@ -7899,6 +8229,87 @@ index 0000000000..40311bb442
 +        }
 +      },
 +      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "thread_environment_links": {
++      "name": "thread_environment_links",
++      "columns": {
++        "thread_id": {
++          "name": "thread_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "environment_id": {
++          "name": "environment_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "origin": {
++          "name": "origin",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "thread_environment_links_environment_idx": {
++          "name": "thread_environment_links_environment_idx",
++          "columns": [
++            "environment_id"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {
++        "thread_environment_links_thread_id_threads_id_fk": {
++          "name": "thread_environment_links_thread_id_threads_id_fk",
++          "tableFrom": "thread_environment_links",
++          "tableTo": "threads",
++          "columnsFrom": [
++            "thread_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "thread_environment_links_environment_id_environments_id_fk": {
++          "name": "thread_environment_links_environment_id_environments_id_fk",
++          "tableFrom": "thread_environment_links",
++          "tableTo": "environments",
++          "columnsFrom": [
++            "environment_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {
++        "thread_environment_links_thread_id_environment_id_pk": {
++          "columns": [
++            "thread_id",
++            "environment_id"
++          ],
++          "name": "thread_environment_links_thread_id_environment_id_pk"
++        }
++      },
 +      "uniqueConstraints": {},
 +      "checkConstraints": {}
 +    },
@@ -8760,6 +9171,13 @@ index 0000000000..40311bb442
 +          "notNull": false,
 +          "autoincrement": false
 +        },
++        "created_by_user_id": {
++          "name": "created_by_user_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
 +        "visibility": {
 +          "name": "visibility",
 +          "type": "text",
@@ -9063,6 +9481,19 @@ index 0000000000..40311bb442
 +          ],
 +          "onDelete": "set null",
 +          "onUpdate": "no action"
++        },
++        "threads_created_by_user_id_users_id_fk": {
++          "name": "threads_created_by_user_id_users_id_fk",
++          "tableFrom": "threads",
++          "tableTo": "users",
++          "columnsFrom": [
++            "created_by_user_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
 +        }
 +      },
 +      "compositePrimaryKeys": {},
@@ -9120,6 +9551,68 @@ index 0000000000..40311bb442
 +        "updated_at": {
 +          "name": "updated_at",
 +          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "user_plugin_choices": {
++      "name": "user_plugin_choices",
++      "columns": {
++        "plugin_id": {
++          "name": "plugin_id",
++          "type": "text",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "removed_at": {
++          "name": "removed_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "enabled": {
++          "name": "enabled",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "users": {
++      "name": "users",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "text",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "display_name": {
++          "name": "display_name",
++          "type": "text",
 +          "primaryKey": false,
 +          "notNull": true,
 +          "autoincrement": false
@@ -9852,18 +10345,159 @@ index 0000000000..40311bb442
 +    }
 +  }
 +}
-diff --git a/packages/db/drizzle/meta/0174_snapshot.json b/packages/db/drizzle/meta/0174_snapshot.json
+diff --git a/packages/db/drizzle/meta/0182_snapshot.json b/packages/db/drizzle/meta/0182_snapshot.json
 new file mode 100644
-index 0000000000..c2e00d5c0a
+index 0000000000..6a908770d0
 --- /dev/null
-+++ b/packages/db/drizzle/meta/0174_snapshot.json
-@@ -0,0 +1,6567 @@
++++ b/packages/db/drizzle/meta/0182_snapshot.json
+@@ -0,0 +1,6985 @@
 +{
 +  "version": "6",
 +  "dialect": "sqlite",
 +  "id": "cb213a37-af91-47a6-b88d-8963569b66c3",
 +  "prevId": "bf13cc67-706e-4dbf-91e3-cbc19b9cc173",
 +  "tables": {
++    "access_credentials": {
++      "name": "access_credentials",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "text",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "user_id": {
++          "name": "user_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "kind": {
++          "name": "kind",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "label": {
++          "name": "label",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "token_hash": {
++          "name": "token_hash",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "dpop_jkt": {
++          "name": "dpop_jkt",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "parent_id": {
++          "name": "parent_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "secure_only": {
++          "name": "secure_only",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "origin": {
++          "name": "origin",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "last_used_at": {
++          "name": "last_used_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "expires_at": {
++          "name": "expires_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "access_credentials_token_hash_unique": {
++          "name": "access_credentials_token_hash_unique",
++          "columns": [
++            "token_hash"
++          ],
++          "isUnique": true
++        },
++        "access_credentials_parent_idx": {
++          "name": "access_credentials_parent_idx",
++          "columns": [
++            "parent_id"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {
++        "access_credentials_user_id_users_id_fk": {
++          "name": "access_credentials_user_id_users_id_fk",
++          "tableFrom": "access_credentials",
++          "tableTo": "users",
++          "columnsFrom": [
++            "user_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "access_credentials_parent_id_access_credentials_id_fk": {
++          "name": "access_credentials_parent_id_access_credentials_id_fk",
++          "tableFrom": "access_credentials",
++          "tableTo": "access_credentials",
++          "columnsFrom": [
++            "parent_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {
++        "access_credentials_kind_shape_check": {
++          "name": "access_credentials_kind_shape_check",
++          "value": "(\"access_credentials\".\"kind\" = 'device') = (\"access_credentials\".\"dpop_jkt\" IS NOT NULL AND \"access_credentials\".\"token_hash\" IS NULL) AND (\"access_credentials\".\"kind\" = 'device-browser') = (\"access_credentials\".\"parent_id\" IS NOT NULL)"
++        }
++      }
++    },
 +    "app_settings": {
 +      "name": "app_settings",
 +      "columns": {
@@ -11360,6 +11994,13 @@ index 0000000000..c2e00d5c0a
 +          "notNull": false,
 +          "autoincrement": false
 +        },
++        "owner_thread_id": {
++          "name": "owner_thread_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
 +        "machine_inputs": {
 +          "name": "machine_inputs",
 +          "type": "text",
@@ -11491,6 +12132,41 @@ index 0000000000..c2e00d5c0a
 +          "notNull": false,
 +          "autoincrement": false
 +        },
++        "machine_kind": {
++          "name": "machine_kind",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "os": {
++          "name": "os",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "machine_model": {
++          "name": "machine_model",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "machine_kind_override": {
++          "name": "machine_kind_override",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "notify_when_offline": {
++          "name": "notify_when_offline",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
 +        "created_at": {
 +          "name": "created_at",
 +          "type": "integer",
@@ -11529,6 +12205,14 @@ index 0000000000..c2e00d5c0a
 +          ],
 +          "isUnique": true,
 +          "where": "\"hosts\".\"destroyed_at\" is null"
++        },
++        "hosts_owner_thread_idx": {
++          "name": "hosts_owner_thread_idx",
++          "columns": [
++            "owner_thread_id"
++          ],
++          "isUnique": false,
++          "where": "\"hosts\".\"owner_thread_id\" IS NOT NULL"
 +        }
 +      },
 +      "foreignKeys": {},
@@ -11787,21 +12471,6 @@ index 0000000000..c2e00d5c0a
 +          "notNull": true,
 +          "autoincrement": false,
 +          "default": true
-+        },
-+        "enabled_follows_default": {
-+          "name": "enabled_follows_default",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": true,
-+          "autoincrement": false,
-+          "default": false
-+        },
-+        "removed_at": {
-+          "name": "removed_at",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
 +        },
 +        "installed_at": {
 +          "name": "installed_at",
@@ -12575,6 +13244,65 @@ index 0000000000..c2e00d5c0a
 +          "name": "plugin_settings_plugin_id_key_pk"
 +        }
 +      },
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "plugin_source_installs": {
++      "name": "plugin_source_installs",
++      "columns": {
++        "plugin_id": {
++          "name": "plugin_id",
++          "type": "text",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "source_id": {
++          "name": "source_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "source_name": {
++          "name": "source_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "installed_by": {
++          "name": "installed_by",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {
++        "plugin_source_installs_plugin_id_plugins_id_fk": {
++          "name": "plugin_source_installs_plugin_id_plugins_id_fk",
++          "tableFrom": "plugin_source_installs",
++          "tableTo": "plugins",
++          "columnsFrom": [
++            "plugin_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
 +      "uniqueConstraints": {},
 +      "checkConstraints": {}
 +    },
@@ -13634,6 +14362,13 @@ index 0000000000..c2e00d5c0a
 +          "notNull": false,
 +          "autoincrement": false
 +        },
++        "sender_user_id": {
++          "name": "sender_user_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
 +        "origin": {
 +          "name": "origin",
 +          "type": "text",
@@ -13950,6 +14685,19 @@ index 0000000000..c2e00d5c0a
 +            "id"
 +          ],
 +          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "queued_thread_messages_sender_user_id_users_id_fk": {
++          "name": "queued_thread_messages_sender_user_id_users_id_fk",
++          "tableFrom": "queued_thread_messages",
++          "tableTo": "users",
++          "columnsFrom": [
++            "sender_user_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
 +          "onUpdate": "no action"
 +        }
 +      },
@@ -14472,6 +15220,87 @@ index 0000000000..c2e00d5c0a
 +        }
 +      },
 +      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "thread_environment_links": {
++      "name": "thread_environment_links",
++      "columns": {
++        "thread_id": {
++          "name": "thread_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "environment_id": {
++          "name": "environment_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "origin": {
++          "name": "origin",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "thread_environment_links_environment_idx": {
++          "name": "thread_environment_links_environment_idx",
++          "columns": [
++            "environment_id"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {
++        "thread_environment_links_thread_id_threads_id_fk": {
++          "name": "thread_environment_links_thread_id_threads_id_fk",
++          "tableFrom": "thread_environment_links",
++          "tableTo": "threads",
++          "columnsFrom": [
++            "thread_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        },
++        "thread_environment_links_environment_id_environments_id_fk": {
++          "name": "thread_environment_links_environment_id_environments_id_fk",
++          "tableFrom": "thread_environment_links",
++          "tableTo": "environments",
++          "columnsFrom": [
++            "environment_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {
++        "thread_environment_links_thread_id_environment_id_pk": {
++          "columns": [
++            "thread_id",
++            "environment_id"
++          ],
++          "name": "thread_environment_links_thread_id_environment_id_pk"
++        }
++      },
 +      "uniqueConstraints": {},
 +      "checkConstraints": {}
 +    },
@@ -15333,6 +16162,13 @@ index 0000000000..c2e00d5c0a
 +          "notNull": false,
 +          "autoincrement": false
 +        },
++        "created_by_user_id": {
++          "name": "created_by_user_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
 +        "visibility": {
 +          "name": "visibility",
 +          "type": "text",
@@ -15636,6 +16472,19 @@ index 0000000000..c2e00d5c0a
 +          ],
 +          "onDelete": "set null",
 +          "onUpdate": "no action"
++        },
++        "threads_created_by_user_id_users_id_fk": {
++          "name": "threads_created_by_user_id_users_id_fk",
++          "tableFrom": "threads",
++          "tableTo": "users",
++          "columnsFrom": [
++            "created_by_user_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "no action",
++          "onUpdate": "no action"
 +        }
 +      },
 +      "compositePrimaryKeys": {},
@@ -15693,6 +16542,68 @@ index 0000000000..c2e00d5c0a
 +        "updated_at": {
 +          "name": "updated_at",
 +          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "user_plugin_choices": {
++      "name": "user_plugin_choices",
++      "columns": {
++        "plugin_id": {
++          "name": "plugin_id",
++          "type": "text",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "removed_at": {
++          "name": "removed_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "enabled": {
++          "name": "enabled",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "users": {
++      "name": "users",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "text",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "display_name": {
++          "name": "display_name",
++          "type": "text",
 +          "primaryKey": false,
 +          "notNull": true,
 +          "autoincrement": false
@@ -16426,37 +17337,36 @@ index 0000000000..c2e00d5c0a
 +  }
 +}
 diff --git a/packages/db/drizzle/meta/_journal.json b/packages/db/drizzle/meta/_journal.json
-index 409ebcd4b6..e11f2998b6 100644
+index e2ce0e19c2..b96c610bda 100644
 --- a/packages/db/drizzle/meta/_journal.json
 +++ b/packages/db/drizzle/meta/_journal.json
-@@ -1212,6 +1212,20 @@
-       "when": 1795565649440,
-       "tag": "0172_thread_failure_kind",
+@@ -1268,6 +1268,20 @@
+       "when": 1796793725040,
+       "tag": "0180_users_required",
        "breakpoints": true
 +    },
 +    {
-+      "idx": 173,
++      "idx": 181,
 +      "version": "6",
 +      "when": 1792100000000,
 +      "tag": "0145_identity_context_bridge",
 +      "breakpoints": true
 +    },
 +    {
-+      "idx": 174,
++      "idx": 182,
 +      "version": "6",
 +      "when": 1793892596377,
 +      "tag": "0146_environment_secret_classification",
 +      "breakpoints": true
      }
    ]
--}
+ }
 \ No newline at end of file
-+}
 diff --git a/packages/db/src/data/events.ts b/packages/db/src/data/events.ts
-index 062ddb99d0..d04c2154b5 100644
+index 6b6eeb4e42..07085b1dba 100644
 --- a/packages/db/src/data/events.ts
 +++ b/packages/db/src/data/events.ts
-@@ -308,6 +308,10 @@ export interface StoredTurnRequestEventRow {
+@@ -309,6 +309,10 @@ export interface StoredTurnRequestEventRow {
    type: ThreadEventType;
  }
  
@@ -16467,7 +17377,7 @@ index 062ddb99d0..d04c2154b5 100644
  export interface DeleteThreadEventSuffixArgs {
    cutoffSequence: number;
    oldMaxSequence: number;
-@@ -833,6 +837,9 @@ export function appendDaemonEventsInTransaction(
+@@ -857,6 +861,9 @@ export function appendDaemonEventsInTransaction(
    db: DbTransaction,
    eventInputs: readonly AppendDaemonEventInput[],
  ): AppendDaemonEventsResult {
@@ -16477,8 +17387,8 @@ index 062ddb99d0..d04c2154b5 100644
    if (eventInputs.length === 0) {
      return {
        acceptedEvents: [],
-@@ -5200,6 +5207,46 @@ function listStoredTurnRequestEventRowsByType(
-   `);
+@@ -5604,6 +5611,46 @@ function listStoredTurnRequestEventRowsByType(
+   ).all({ limit: args.limit, threadId: args.threadId });
  }
  
 +export function listLastStoredTurnRequestEventsByThreadIds(
@@ -16525,10 +17435,10 @@ index 062ddb99d0..d04c2154b5 100644
    db: DbQueryConnection,
    threadId: string,
 diff --git a/packages/db/src/data/index.ts b/packages/db/src/data/index.ts
-index dea812dc85..33747df0b4 100644
+index 870fcf3740..df1b883d0c 100644
 --- a/packages/db/src/data/index.ts
 +++ b/packages/db/src/data/index.ts
-@@ -41,6 +41,7 @@ export * from "./sweep-item-failures.js";
+@@ -43,6 +43,7 @@ export * from "./sweep-item-failures.js";
  export * from "./sweeps.js";
  export * from "./terminal-sessions.js";
  export * from "./thread-conversation-outlines.js";
@@ -16537,28 +17447,10 @@ index dea812dc85..33747df0b4 100644
  export * from "./thread-pruning.js";
  export * from "./thread-purges.js";
 diff --git a/packages/db/src/data/project-execution-defaults.ts b/packages/db/src/data/project-execution-defaults.ts
-index 639fdab028..b008dea4e1 100644
+index 2e423d9b14..37eb19d5ef 100644
 --- a/packages/db/src/data/project-execution-defaults.ts
 +++ b/packages/db/src/data/project-execution-defaults.ts
-@@ -5,7 +5,7 @@ import type {
-   ReasoningLevel,
-   ServiceTier,
- } from "@bb/domain";
--import type { DbConnection } from "../connection.js";
-+import type { DbConnection, DbQueryConnection } from "../connection.js";
- import { projectExecutionDefaults } from "../schema.js";
- 
- export interface GetProjectExecutionDefaultsArgs {
-@@ -25,7 +25,7 @@ export interface UpsertProjectExecutionDefaultsArgs extends GetProjectExecutionD
- }
- 
- export function getProjectExecutionDefaults(
--  db: DbConnection,
-+  db: DbQueryConnection,
-   args: GetProjectExecutionDefaultsArgs,
- ): ProjectExecutionDefaults | null {
-   const row = db
-@@ -44,7 +44,7 @@ export function getProjectExecutionDefaults(
+@@ -53,7 +53,7 @@ export function getProjectExecutionDefaults(
  }
  
  export function listProjectExecutionDefaultsByProjectIds(
@@ -16568,10 +17460,10 @@ index 639fdab028..b008dea4e1 100644
  ): Map<string, ProjectExecutionDefaults> {
    const byProjectId = new Map<string, ProjectExecutionDefaults>();
 diff --git a/packages/db/src/data/queued-thread-messages.ts b/packages/db/src/data/queued-thread-messages.ts
-index 42e194891d..244128d4ac 100644
+index a005c57580..763afd32e2 100644
 --- a/packages/db/src/data/queued-thread-messages.ts
 +++ b/packages/db/src/data/queued-thread-messages.ts
-@@ -24,6 +24,7 @@ import { alias } from "drizzle-orm/sqlite-core";
+@@ -25,6 +25,7 @@ import { alias } from "drizzle-orm/sqlite-core";
  import {
    QUEUED_MESSAGE_AUTOMATICALLY_DRAINABLE_STATES,
    QUEUED_MESSAGE_FAILED_STATES,
@@ -16579,7 +17471,7 @@ index 42e194891d..244128d4ac 100644
    QUEUED_MESSAGE_PLUGIN_WAIT_HOLDER_PREFIX,
    evaluateQueuedMessageTransition,
    isQueuedMessageFailedState,
-@@ -126,6 +127,10 @@ export interface UpdateQueuedThreadMessageInput {
+@@ -129,6 +130,10 @@ export interface UpdateQueuedThreadMessageInput {
    content: PromptInput[] | null;
    execution: QueuedThreadMessageExecution | null;
    reschedule: { sendAt: number | null } | null;
@@ -16590,7 +17482,7 @@ index 42e194891d..244128d4ac 100644
    expectedUpdatedAt: number;
    id: string;
    threadId: string;
-@@ -881,6 +886,19 @@ export function createQueuedThreadMessageInTransaction(
+@@ -922,6 +927,19 @@ export function createQueuedThreadMessageInTransaction(
        recheckAt: input.recheckAt ?? null,
        systemNotice:
          input.systemNotice === null ? null : JSON.stringify(input.systemNotice),
@@ -16610,7 +17502,7 @@ index 42e194891d..244128d4ac 100644
        payloadKind: input.payload.kind,
        retryOfTurnRequestId:
          input.payload.kind === "retry"
-@@ -1075,6 +1093,7 @@ export function updateQueuedThreadMessage(
+@@ -1116,6 +1134,7 @@ export function updateQueuedThreadMessage(
        ) {
          return { kind: "invalid_execution_options" };
        }
@@ -16618,7 +17510,7 @@ index 42e194891d..244128d4ac 100644
        const now = Date.now();
        const contentPatch =
          input.content === null
-@@ -1108,6 +1127,24 @@ export function updateQueuedThreadMessage(
+@@ -1149,6 +1168,24 @@ export function updateQueuedThreadMessage(
          .update(queuedThreadMessages)
          .set({
            ...contentPatch,
@@ -16643,7 +17535,7 @@ index 42e194891d..244128d4ac 100644
            ...(input.execution ?? {}),
            ...schedulePatch,
            coalesceKey: null,
-@@ -2764,11 +2801,18 @@ export function deleteQueuedThreadMessage(
+@@ -2846,11 +2883,18 @@ export function deleteQueuedThreadMessage(
    db: DbConnection,
    notifier: DbNotifier,
    id: string,
@@ -16664,10 +17556,10 @@ index 42e194891d..244128d4ac 100644
          .where(eq(queuedThreadMessages.id, id))
 diff --git a/packages/db/src/data/thread-facets.ts b/packages/db/src/data/thread-facets.ts
 new file mode 100644
-index 0000000000..7df5f8b2d5
+index 0000000000..93009ab729
 --- /dev/null
 +++ b/packages/db/src/data/thread-facets.ts
-@@ -0,0 +1,469 @@
+@@ -0,0 +1,503 @@
 +import { randomBytes } from "node:crypto";
 +import {
 +  and,
@@ -16696,7 +17588,11 @@ index 0000000000..7df5f8b2d5
 +  type ThreadFacetTypeId,
 +  type ThreadOriginKind,
 +} from "@bb/domain";
-+import type { DbConnection, DbQueryConnection } from "../connection.js";
++import {
++  prepareCachedQuery,
++  type DbConnection,
++  type DbQueryConnection,
++} from "../connection.js";
 +import {
 +  threadFacetCursorKeys,
 +  threadFacetDeclarations,
@@ -17014,12 +17910,42 @@ index 0000000000..7df5f8b2d5
 +  }, { behavior: "immediate" });
 +}
 +
++// One prepared statement for any page size: the ids travel as one JSON array
++// parameter instead of a variable-length IN list (a warm thread list must not
++// compile new SQL).
++const prepareCoreParticipantProfilesByThreadIds = (db: DbQueryConnection) =>
++  db
++    .select({
++      threadId: threadFacetPrincipalProfiles.threadId,
++      p6rPrincipalKey: threadFacetPrincipalProfiles.principalKey,
++      identityKind: threadFacetPrincipalProfiles.identityKind,
++      p6rDisplayName: threadFacetPrincipalProfiles.displayName,
++      imageUrl: threadFacetPrincipalProfiles.imageUrl,
++    })
++    .from(threadFacetPrincipalProfiles)
++    .where(
++      and(
++        eq(threadFacetPrincipalProfiles.typeScope, "core"),
++        eq(threadFacetPrincipalProfiles.typeOwner, "core"),
++        eq(threadFacetPrincipalProfiles.localName, "participants"),
++        eq(threadFacetPrincipalProfiles.assignmentScope, "shared-thread"),
++        sql`${threadFacetPrincipalProfiles.threadId} IN (SELECT value FROM json_each(${sql.placeholder("threadIds")}))`,
++      ),
++    )
++    .orderBy(
++      asc(threadFacetPrincipalProfiles.threadId),
++      asc(threadFacetPrincipalProfiles.memberPosition),
++    )
++    .prepare();
++
 +export function listCoreParticipantProfilesByThreadIds(db: DbQueryConnection, threadIds: readonly string[]): Map<string, CoreParticipantProfile[]> {
 +  const result = new Map<string, CoreParticipantProfile[]>();
 +  if (threadIds.length === 0) return result;
 +  const ids = [...new Set(threadIds)];
 +  for (let offset = 0; offset < ids.length; offset += 500) {
-+    const rows = db.select({ threadId: threadFacetPrincipalProfiles.threadId, p6rPrincipalKey: threadFacetPrincipalProfiles.principalKey, identityKind: threadFacetPrincipalProfiles.identityKind, p6rDisplayName: threadFacetPrincipalProfiles.displayName, imageUrl: threadFacetPrincipalProfiles.imageUrl }).from(threadFacetPrincipalProfiles).where(and(eq(threadFacetPrincipalProfiles.typeScope, "core"), eq(threadFacetPrincipalProfiles.typeOwner, "core"), eq(threadFacetPrincipalProfiles.localName, "participants"), eq(threadFacetPrincipalProfiles.assignmentScope, "shared-thread"), inArray(threadFacetPrincipalProfiles.threadId, ids.slice(offset, offset + 500)))).orderBy(asc(threadFacetPrincipalProfiles.threadId), asc(threadFacetPrincipalProfiles.memberPosition)).all();
++    const rows = prepareCachedQuery(db, prepareCoreParticipantProfilesByThreadIds).all({
++      threadIds: JSON.stringify(ids.slice(offset, offset + 500)),
++    });
 +    for (const row of rows) {
 +      const profiles = result.get(row.threadId) ?? [];
 +      profiles.push({ p6rPrincipalKey: row.p6rPrincipalKey, identityKind: row.identityKind, p6rDisplayName: row.p6rDisplayName, imageUrl: row.imageUrl });
@@ -17138,10 +18064,10 @@ index 0000000000..7df5f8b2d5
 +  return { threadIds: page, hasMore: rows.length > page.length };
 +}
 diff --git a/packages/db/src/data/threads.ts b/packages/db/src/data/threads.ts
-index bf22d71795..684acd3424 100644
+index 8d1e369ac8..3703a44632 100644
 --- a/packages/db/src/data/threads.ts
 +++ b/packages/db/src/data/threads.ts
-@@ -1701,6 +1701,20 @@ export function listThreadsWithPendingInteractionState(
+@@ -1863,6 +1863,20 @@ export function listThreadsWithPendingInteractionState(
    return rows.map(toThreadWithPendingInteractionState);
  }
  
@@ -17162,7 +18088,7 @@ index bf22d71795..684acd3424 100644
  export function hasActiveThreadAttention(db: DbConnection): boolean {
    const unreadThread = or(
      isNull(threads.lastReadAt),
-@@ -2157,6 +2171,69 @@ export interface ThreadExecutionOverride {
+@@ -2507,6 +2521,69 @@ export interface ThreadExecutionOverride {
    reasoningLevelOverride: ReasoningLevel | null;
  }
  
@@ -17232,7 +18158,7 @@ index bf22d71795..684acd3424 100644
  export function getThreadExecutionOverride(
    db: ThreadWriteConnection,
    id: string,
-@@ -2178,20 +2255,90 @@ export interface SetThreadExecutionOverrideInput {
+@@ -2528,20 +2605,90 @@ export interface SetThreadExecutionOverrideInput {
    reasoningLevelOverride?: ReasoningLevel | null;
  }
  
@@ -17332,7 +18258,7 @@ index bf22d71795..684acd3424 100644
      .returning()
      .get();
 diff --git a/packages/db/src/migrate.ts b/packages/db/src/migrate.ts
-index 0d9f7eb239..ac939c3e9a 100644
+index 0d9f7eb239..b6f0c555fb 100644
 --- a/packages/db/src/migrate.ts
 +++ b/packages/db/src/migrate.ts
 @@ -14,10 +14,12 @@ export interface ResolveMigrationsFolderForModuleDirArgs {
@@ -17361,10 +18287,12 @@ index 0d9f7eb239..ac939c3e9a 100644
  interface MigrationJournalEntry {
    tag: string;
    when: number;
-@@ -98,6 +106,12 @@ export interface MigrationWarningLogger {
+@@ -98,6 +106,14 @@ export interface MigrationWarningLogger {
  
  export interface MigrateOptions {
    logger?: MigrationWarningLogger;
++  /** Reports each startup migration phase and its duration. */
++  onPhase?: (phase: string, durationMs: number) => void;
 +  /** Test-only failure injection for the durable identity/context bridge. */
 +  identityContextBridgeTestHooks?: {
 +    afterDrizzleMigration?: () => void;
@@ -17374,7 +18302,18 @@ index 0d9f7eb239..ac939c3e9a 100644
  }
  
  interface AppliedMigrationRow {
-@@ -130,6 +144,11 @@ interface AppliedMigrationCountRow {
+@@ -114,10 +130,6 @@ interface AppliedMigrationIdentityRow {
+   hash: string;
+ }
+ 
+-interface ExistingMigrationRow {
+-  createdAt: number;
+-}
+-
+ interface LatestAppliedMigrationRow {
+   createdAt: number | null;
+ }
+@@ -130,6 +142,11 @@ interface AppliedMigrationCountRow {
    count: number;
  }
  
@@ -17386,7 +18325,7 @@ index 0d9f7eb239..ac939c3e9a 100644
  interface PendingInteractionProviderRequestDuplicateRow {
    duplicateCount: number;
    providerId: string;
-@@ -160,6 +179,64 @@ const reorderedCleanupMigrationTags = [
+@@ -160,6 +177,64 @@ const reorderedCleanupMigrationTags = [
    "0034_drop_stop_requested_at",
    "0035_warm_kingpin",
  ] as const satisfies readonly ReorderedCleanupMigrationTag[];
@@ -17451,7 +18390,7 @@ index 0d9f7eb239..ac939c3e9a 100644
  const pendingInteractionColumns: ExpectedColumn[] = [
    { name: "id", type: "text", notNull: true, primaryKey: true },
    { name: "thread_id", type: "text", notNull: true, primaryKey: false },
-@@ -273,20 +350,24 @@ function parseTableInfoColumn(value: unknown): SqliteTableInfoColumn {
+@@ -273,20 +348,24 @@ function parseTableInfoColumn(value: unknown): SqliteTableInfoColumn {
    const type = value.type;
    const notNull = value.notnull;
    const primaryKey = value.pk;
@@ -17477,7 +18416,7 @@ index 0d9f7eb239..ac939c3e9a 100644
    };
  }
  
-@@ -403,6 +484,41 @@ function tableExists(db: DbConnection, tableName: string): boolean {
+@@ -403,6 +482,41 @@ function tableExists(db: DbConnection, tableName: string): boolean {
    );
  }
  
@@ -17519,7 +18458,7 @@ index 0d9f7eb239..ac939c3e9a 100644
  function columnExists(
    db: DbConnection,
    tableName: string,
-@@ -498,6 +614,30 @@ function readAppliedMigrationCreatedAts(db: DbConnection): Set<number> {
+@@ -498,6 +612,30 @@ function readAppliedMigrationCreatedAts(db: DbConnection): Set<number> {
    return new Set(rows.map((row) => row.createdAt));
  }
  
@@ -17550,7 +18489,33 @@ index 0d9f7eb239..ac939c3e9a 100644
  export function countAppliedMigrations(db: DbConnection): number {
    if (!tableExists(db, "__drizzle_migrations")) {
      return 0;
-@@ -1194,6 +1334,891 @@ function stageQueuedMessageGroups(
+@@ -549,15 +687,23 @@ function markMigrationApplied(
+   migration: ExpectedAppliedMigration,
+ ): void {
+   const existingMigration = db.$client
+-    .prepare<[number], ExistingMigrationRow>(
++    .prepare<[number], AppliedMigrationIdentityRow>(
+       `
+-        SELECT created_at AS createdAt
++        SELECT hash, created_at AS createdAt
+         FROM __drizzle_migrations
+         WHERE created_at = ?
+       `,
+     )
+     .get(migration.createdAt);
+   if (existingMigration !== undefined) {
++    if (
++      existingMigration.hash !== migration.hash &&
++      !hasCompatibleMigrationHash(migration, [existingMigration])
++    ) {
++      throw new Error(
++        `Refusing to accept migration receipt ${formatExpectedAppliedMigration(migration)}: the installed receipt at that timestamp has hash ${existingMigration.hash}.`,
++      );
++    }
+     return;
+   }
+ 
+@@ -1194,6 +1340,903 @@ function stageQueuedMessageGroups(
    );
  }
  
@@ -18405,9 +19370,21 @@ index 0d9f7eb239..ac939c3e9a 100644
 +  }
 +}
 +
++function identityContextBridgeRecorded(db: DbConnection): boolean {
++  return (
++    tableExists(db, identityContextBridgeCompletionTable) &&
++    db.$client
++      .prepare<[string], { name: string }>(
++        `SELECT name FROM ${identityContextBridgeCompletionTable} WHERE name = ?`,
++      )
++      .get(identityContextBridgeCompletionName) !== undefined
++  );
++}
++
 +function completeIdentityAndContextMagnetSchemaBridge(
 +  db: DbConnection,
 +  options: MigrateOptions,
++  checkForeignKeys: boolean,
 +): void {
 +  const complete = db.$client.transaction(() => {
 +    db.$client.exec(
@@ -18419,7 +19396,7 @@ index 0d9f7eb239..ac939c3e9a 100644
 +      if (!hadColumn) options.identityContextBridgeTestHooks?.afterColumnAdded?.(`${tableName}.${columnName}`);
 +    }
 +    assertIdentityAndContextMagnetSchema(db);
-+    assertForeignKeyIntegrity(db);
++    if (checkForeignKeys) assertForeignKeyIntegrity(db);
 +    options.identityContextBridgeTestHooks?.beforeCompletionRecorded?.();
 +    db.$client
 +      .prepare<[string, number]>(
@@ -18442,10 +19419,148 @@ index 0d9f7eb239..ac939c3e9a 100644
  const STAGED_CONNECT_MACHINE_ID_COLUMN = "_bb_connect_machine_id_pending";
  const STAGED_THREAD_STORAGE_DELETED_AT_COLUMN =
    "_bb_thread_storage_deleted_at_pending";
-@@ -1409,8 +2434,30 @@ function validateAppliedMigrationHistory(
+@@ -1409,9 +2452,173 @@ function validateAppliedMigrationHistory(
    );
  }
  
++// Installed receipts that share a timestamp with a selected migration must
++// carry that migration's hash (or a recorded compatible hash). Check this
++// before any write: the post-migration history check runs only after the
++// pending SQL has committed.
++function assertAppliedMigrationHashesBeforeWrites(
++  db: DbConnection,
++  migrationsFolder: string,
++): void {
++  if (!tableExists(db, "__drizzle_migrations")) return;
++  const appliedMigrations = db.$client
++    .prepare<[], AppliedMigrationIdentityRow>(
++      "SELECT hash, created_at AS createdAt FROM __drizzle_migrations",
++    )
++    .all();
++  const appliedCreatedAts = new Set(
++    appliedMigrations
++      .map((migration) => migration.createdAt)
++      .filter((createdAt): createdAt is number => createdAt !== null),
++  );
++  const mismatches = readExpectedAppliedMigrations(migrationsFolder)
++    .map((migration) =>
++      findAppliedMigrationHistoryViolation(
++        migration,
++        appliedMigrations,
++        appliedCreatedAts,
++      ),
++    )
++    .filter(
++      (violation): violation is AppliedMigrationHistoryViolation =>
++        violation !== null && violation.reason === "hash-mismatch",
++    );
++  if (mismatches.length > 0) {
++    throw new Error(
++      `Mismatched applied migration hashes before migration: ${mismatches
++        .map((violation) => formatExpectedAppliedMigration(violation.migration))
++        .join("; ")}. No migration was applied.`,
++    );
++  }
++}
++
++// Downstream columns on `threads` that native table rebuilds do not know
++// about. Upstream 0180 (and any later rebuild) copies a fixed column list and
++// would drop them. Their values are staged in a durable table before native
++// migrations run and restored afterwards; a crash between the native commit
++// and the restore leaves the stage in place for the next start to restore.
++const DOWNSTREAM_THREAD_COLUMNS = [
++  { name: "execution_revision", definition: "integer DEFAULT 0 NOT NULL" },
++  {
++    name: "message_acceptance_sequence",
++    definition: "integer DEFAULT 0 NOT NULL",
++  },
++  { name: "last_visible_human_accepted_at", definition: "integer" },
++  { name: "last_visible_human_original_id", definition: "text" },
++  { name: "last_visible_human_revision", definition: "integer" },
++] as const;
++const STAGED_THREAD_COLUMNS_TABLE = "bb_p6r_migration_thread_columns";
++
++function hasPendingSelectedMigrations(
++  db: DbConnection,
++  migrationsFolder: string,
++): boolean {
++  const applied = readAppliedMigrationCreatedAts(db);
++  return readExpectedAppliedMigrations(migrationsFolder).some(
++    (migration) => !applied.has(migration.createdAt),
++  );
++}
++
++function stageDownstreamThreadColumns(
++  db: DbConnection,
++  migrationsFolder: string,
++): void {
++  if (
++    !tableExists(db, "__drizzle_migrations") ||
++    !tableExists(db, "threads") ||
++    tableExists(db, STAGED_THREAD_COLUMNS_TABLE) ||
++    !hasPendingSelectedMigrations(db, migrationsFolder)
++  ) {
++    return;
++  }
++  const present = DOWNSTREAM_THREAD_COLUMNS.filter((column) =>
++    columnExists(db, "threads", column.name),
++  );
++  if (present.length === 0) return;
++  const columns = present.map((column) => column.name);
++  db.$client.transaction(() => {
++    db.$client.exec(
++      `CREATE TABLE ${STAGED_THREAD_COLUMNS_TABLE} (thread_id TEXT PRIMARY KEY NOT NULL, ${present
++        .map((column) => `${column.name} ${column.definition.replace(" NOT NULL", "")}`)
++        .join(", ")});
++       INSERT INTO ${STAGED_THREAD_COLUMNS_TABLE} (thread_id, ${columns.join(", ")})
++         SELECT id, ${columns.join(", ")} FROM threads;`,
++    );
++  })();
++}
++
++function restoreDownstreamThreadColumns(db: DbConnection): void {
++  if (!tableExists(db, STAGED_THREAD_COLUMNS_TABLE)) return;
++  const staged = DOWNSTREAM_THREAD_COLUMNS.filter((column) =>
++    columnExists(db, STAGED_THREAD_COLUMNS_TABLE, column.name),
++  );
++  db.$client.transaction(() => {
++    for (const column of staged) {
++      addColumnWhenMissing(
++        db,
++        "threads",
++        column.name,
++        `${column.name} ${column.definition}`,
++      );
++      db.$client.exec(
++        `UPDATE threads SET ${column.name} = (
++           SELECT staged.${column.name} FROM ${STAGED_THREAD_COLUMNS_TABLE} AS staged
++           WHERE staged.thread_id = threads.id
++         ) WHERE id IN (SELECT thread_id FROM ${STAGED_THREAD_COLUMNS_TABLE});`,
++      );
++    }
++    const mismatch = db.$client
++      .prepare<[], { threadId: string }>(
++        `SELECT staged.thread_id AS threadId
++         FROM ${STAGED_THREAD_COLUMNS_TABLE} AS staged
++         LEFT JOIN threads ON threads.id = staged.thread_id
++         WHERE threads.id IS NULL${staged
++           .map(
++             (column) =>
++               ` OR threads.${column.name} IS NOT staged.${column.name}`,
++           )
++           .join("")}
++         LIMIT 1`,
++      )
++      .get();
++    if (mismatch !== undefined) {
++      throw new Error(
++        `Downstream thread columns were not restored for thread ${mismatch.threadId}; the staged copy in ${STAGED_THREAD_COLUMNS_TABLE} is retained.`,
++      );
++    }
++    db.$client.exec(`DROP TABLE ${STAGED_THREAD_COLUMNS_TABLE}`);
++  })();
++}
++
 +// Drizzle selects work by the greatest installed timestamp. An unknown branch
 +// receipt can therefore suppress native migrations. Refuse it before any writes;
 +// convert unsupported ledgers offline rather than infer or replay their schema.
@@ -18469,13 +19584,26 @@ index 0d9f7eb239..ac939c3e9a 100644
  export function migrate(db: DbConnection, options: MigrateOptions = {}): void {
    const migrationsFolder = resolveMigrationsFolder();
 +  assertSupportedMigrationLedger(db, migrationsFolder);
++  assertAppliedMigrationHashesBeforeWrites(db, migrationsFolder);
 +  assertEnvironmentSecretClassification(db);
    const sqlite = db.$client;
++  if (sqlite.inTransaction) {
++    throw new Error("Database migration must not start inside a transaction.");
++  }
  
    const existingInstallation =
-@@ -1443,23 +2490,29 @@ export function migrate(db: DbConnection, options: MigrateOptions = {}): void {
+     tableExists(db, "__drizzle_migrations") &&
+@@ -1441,25 +2648,56 @@ export function migrate(db: DbConnection, options: MigrateOptions = {}): void {
+           .run(hostId);
+     }
    }
++  let transitionPending = true;
    sqlite.pragma("foreign_keys = OFF");
++  // Table rebuilds DROP the old table; with enforcement on, SQLite would run
++  // ON DELETE actions and remove child rows. Confirm the pragma took effect.
++  if (sqlite.pragma("foreign_keys", { simple: true }) !== 0) {
++    throw new Error("Foreign key enforcement could not be disabled for migration.");
++  }
    try {
 +    assertAppliedMigrationTimestampsAreUnique(db);
      assertNoDuplicatePendingInteractionProviderRequests(db);
@@ -18489,31 +19617,57 @@ index 0d9f7eb239..ac939c3e9a 100644
      );
      const stagedThreadStorageDeletedAt =
        stageExistingThreadStorageDeletedAtColumn(db, migrationsFolder);
++    // A whole-database foreign_key_check takes minutes on a large retained
++    // database. Run it when this start changes the schema (pending native
++    // migrations or an unrecorded bridge), not on every ordinary start.
++    transitionPending =
++      !tableExists(db, "__drizzle_migrations") ||
++      hasPendingSelectedMigrations(db, migrationsFolder) ||
++      !identityContextBridgeRecorded(db);
 +    applyTargetMigrationsSkippedByLegacyIdentityHistory(db, migrationsFolder);
++    let phaseStartedAt = performance.now();
++    const phase = (name: string): void => {
++      const now = performance.now();
++      options.onPhase?.(name, Math.round(now - phaseStartedAt));
++      phaseStartedAt = now;
++    };
++    stageDownstreamThreadColumns(db, migrationsFolder);
++    phase("stage-downstream-thread-columns");
      try {
        drizzleMigrate(db, { migrationsFolder });
++      phase("native-migrations");
      } finally {
++      restoreDownstreamThreadColumns(db);
++      phase("restore-downstream-thread-columns");
 +      restoreP6rQueuedAuthors(db);
        if (stagedConnectMachineId) restoreStagedConnectMachineIdColumn(db);
        if (stagedThreadStorageDeletedAt)
          restoreStagedThreadStorageDeletedAtColumn(db);
      }
 +    options.identityContextBridgeTestHooks?.afterDrizzleMigration?.();
-+    completeIdentityAndContextMagnetSchemaBridge(db, options);
++    completeIdentityAndContextMagnetSchemaBridge(db, options, transitionPending);
++    phase("identity-context-bridge");
      applyReorderedCleanupMigrations(db, migrationsFolder);
      seedKeepAwakePluginConfiguration(db);
    } finally {
-@@ -1469,4 +2522,5 @@ export function migrate(db: DbConnection, options: MigrateOptions = {}): void {
+@@ -1467,6 +2705,12 @@ export function migrate(db: DbConnection, options: MigrateOptions = {}): void {
+   }
+ 
    warnAboutFutureAppliedMigrations(db, options);
++  const validationStartedAt = performance.now();
    validateAppliedMigrationHistory(db, migrationsFolder);
    validatePendingInteractionsSchema(db);
-+  assertForeignKeyIntegrity(db);
++  if (transitionPending) assertForeignKeyIntegrity(db);
++  options.onPhase?.(
++    "final-validation",
++    Math.round(performance.now() - validationStartedAt),
++  );
  }
 diff --git a/packages/db/src/schema.ts b/packages/db/src/schema.ts
-index b678786bc4..7fe3abedf8 100644
+index dfdd1df69a..bc4a7c0fae 100644
 --- a/packages/db/src/schema.ts
 +++ b/packages/db/src/schema.ts
-@@ -50,6 +50,10 @@ import type {
+@@ -54,6 +54,10 @@ import type {
    ThreadEventItemType,
    ThreadEventScopeKind,
    ThreadEventType,
@@ -18524,7 +19678,7 @@ index b678786bc4..7fe3abedf8 100644
    ProjectKind,
  } from "@bb/domain";
  import type { RetainedEventOutputPath } from "./retained-event-output.js";
-@@ -234,6 +238,7 @@ export const environmentVariables = sqliteTable(
+@@ -283,6 +287,7 @@ export const environmentVariables = sqliteTable(
      name: text("name").notNull(),
      ciphertext: text("ciphertext").notNull(),
      encryptionVersion: integer("encryption_version").notNull(),
@@ -18532,7 +19686,7 @@ index b678786bc4..7fe3abedf8 100644
      note: text("note"),
      updatedAt: integer("updated_at").notNull(),
    },
-@@ -672,6 +677,7 @@ export const threads = sqliteTable(
+@@ -734,6 +739,7 @@ export const threads = sqliteTable(
      reasoningLevelOverride: text(
        "reasoning_level_override",
      ).$type<ReasoningLevel>(),
@@ -18540,7 +19694,7 @@ index b678786bc4..7fe3abedf8 100644
      title: text("title"),
      titleFallback: text("title_fallback"),
      sectionId: text("section_id").references(() => threadSections.id, {
-@@ -893,6 +899,133 @@ export const threadSearchSegments = sqliteTable(
+@@ -976,6 +982,133 @@ export const threadSearchSegments = sqliteTable(
    ],
  );
  
@@ -18674,7 +19828,7 @@ index b678786bc4..7fe3abedf8 100644
  export const threadConversationOutlines = sqliteTable(
    "thread_conversation_outlines",
    {
-@@ -1193,6 +1326,7 @@ export const queuedThreadMessages = sqliteTable(
+@@ -1277,6 +1410,7 @@ export const queuedThreadMessages = sqliteTable(
      failureReason: text("failure_reason"),
      failureCount: integer("failure_count").notNull().default(0),
      nextAttemptAt: integer("next_attempt_at"),
@@ -18683,10 +19837,10 @@ index b678786bc4..7fe3abedf8 100644
        .$type<QueuedMessagePayloadKind>()
        .notNull()
 diff --git a/packages/db/test/data/events.test.ts b/packages/db/test/data/events.test.ts
-index 4b7c65b0d9..960f979049 100644
+index 1456377e16..7d38052ae8 100644
 --- a/packages/db/test/data/events.test.ts
 +++ b/packages/db/test/data/events.test.ts
-@@ -1090,11 +1090,28 @@ describe("events", () => {
+@@ -1092,11 +1092,28 @@ describe("events", () => {
    it("indexes daemon-appended messages without parsing deltas or tool outputs", () => {
      const { db, thread } = setup();
      const inputs = searchNeedleDaemonEventInputs(thread.id);
@@ -18718,7 +19872,7 @@ index 4b7c65b0d9..960f979049 100644
        expect(
          inputs
 diff --git a/packages/db/test/data/queued-thread-messages.test.ts b/packages/db/test/data/queued-thread-messages.test.ts
-index 4193c93627..b69cd412b3 100644
+index d74de4a662..b413bb6a74 100644
 --- a/packages/db/test/data/queued-thread-messages.test.ts
 +++ b/packages/db/test/data/queued-thread-messages.test.ts
 @@ -1,4 +1,5 @@
@@ -18727,21 +19881,21 @@ index 4193c93627..b69cd412b3 100644
  import { threadScope, type PromptInput } from "@bb/domain";
  import { noopNotifier } from "../../src/notifier.js";
  import { insertEvents } from "../../src/data/events.js";
-@@ -27,6 +28,7 @@ import { createProject } from "../../src/data/projects.js";
- import { createThread } from "../../src/data/threads.js";
+@@ -32,6 +33,7 @@ import {
+ } from "../../src/data/threads.js";
  import { upsertHost } from "../../src/data/hosts.js";
  import { createMigratedConnection } from "../../src/testing.js";
 +import { queuedThreadMessages } from "../../src/schema.js";
  
+ import { getOwnerUserId } from "../../src/data/users.js";
  function textInput(text: string): PromptInput[] {
-   return [{ type: "text", text, mentions: [] }];
-@@ -164,6 +166,41 @@ describe("queued thread messages", () => {
+@@ -216,6 +218,41 @@ describe("queued thread messages", () => {
      });
    });
  
 +  it.each([{ authors: "invalid" }, { unexpected: "corrupt" }])("does not rewrite content when stored attribution is malformed: %j", (stored) => {
 +    const { db, thread } = setup();
-+    const queuedMessage = createQueuedThreadMessage(db, noopNotifier, {
++    const queuedMessage = createQueuedThreadMessage(db, noopNotifier, { senderUserId: null,
 +      threadId: thread.id,
 +      content: defaultInput,
 +      model: "gpt-5",
@@ -18778,7 +19932,7 @@ index 4193c93627..b69cd412b3 100644
      const { db, thread } = setup();
      const queuedMessage = createQueuedThreadMessage(db, noopNotifier, {
 diff --git a/packages/db/test/data/threads.test.ts b/packages/db/test/data/threads.test.ts
-index 68de9ba941..d386c43365 100644
+index 3fc2594fa8..7b8654558b 100644
 --- a/packages/db/test/data/threads.test.ts
 +++ b/packages/db/test/data/threads.test.ts
 @@ -12,9 +12,13 @@ import {
@@ -18795,7 +19949,7 @@ index 68de9ba941..d386c43365 100644
    listActiveVisiblePinnedThreadRoots,
    listThreadMentionRowsByIds,
    listThreadEnvironmentAssignmentsOnHost,
-@@ -339,6 +343,100 @@ describe("threads", () => {
+@@ -367,6 +371,100 @@ describe("threads", () => {
      });
    });
  
@@ -18896,6 +20050,201 @@ index 68de9ba941..d386c43365 100644
    it("pins and unpins threads with durable pin order keys", () => {
      vi.useFakeTimers();
      try {
+diff --git a/packages/db/test/downstream-thread-columns-migration.test.ts b/packages/db/test/downstream-thread-columns-migration.test.ts
+new file mode 100644
+index 0000000000..ea40d5931a
+--- /dev/null
++++ b/packages/db/test/downstream-thread-columns-migration.test.ts
+@@ -0,0 +1,189 @@
++import { PERSONAL_PROJECT_ID } from "@bb/domain";
++import { describe, expect, it } from "vitest";
++import { createConnection, migrate } from "../src/index.js";
++import { dropUsersSchema } from "./helpers/rewind.js";
++
++type Db = ReturnType<typeof createConnection>;
++
++const RETIRED_COLUMNS = [
++  "message_acceptance_sequence integer DEFAULT 0 NOT NULL",
++  "last_visible_human_accepted_at integer",
++  "last_visible_human_original_id text",
++  "last_visible_human_revision integer",
++];
++
++/** A database at the installed pre-0.52 boundary: native 0172 plus the
++ *  downstream bridge, with retained history columns and populated rows. */
++function seedPreUsersInstallation(db: Db): void {
++  migrate(db);
++  dropUsersSchema(db);
++  for (const definition of RETIRED_COLUMNS) {
++    db.$client.exec(`ALTER TABLE threads ADD COLUMN ${definition}`);
++  }
++  db.$client.exec(`
++    INSERT INTO threads (id, project_id, provider_id, latest_attention_at, created_at, updated_at,
++      execution_revision, message_acceptance_sequence, last_visible_human_accepted_at,
++      last_visible_human_original_id, last_visible_human_revision)
++    VALUES
++      ('thr_revised', '${PERSONAL_PROJECT_ID}', 'codex', 1, 1, 1, 7, 42, 1700, 'orig_1', 3),
++      ('thr_plain', '${PERSONAL_PROJECT_ID}', 'codex', 1, 1, 1, 0, 0, NULL, NULL, NULL);
++    INSERT INTO thread_facet_snapshots (type_scope, type_owner, local_name, assignment_scope,
++      thread_id, owner_generation, source_version, updated_at)
++    VALUES ('plugin', 'thread-progress', 'status', 'shared-thread', 'thr_revised', 1, 1, 1);
++  `);
++}
++
++function threadColumns(db: Db) {
++  return db.$client
++    .prepare(
++      `SELECT id, execution_revision AS executionRevision,
++         message_acceptance_sequence AS acceptanceSequence,
++         last_visible_human_accepted_at AS humanAcceptedAt,
++         last_visible_human_original_id AS humanOriginalId,
++         last_visible_human_revision AS humanRevision
++       FROM threads WHERE id IN ('thr_revised', 'thr_plain') ORDER BY id`,
++    )
++    .all();
++}
++
++const PRESERVED = [
++  {
++    id: "thr_plain",
++    executionRevision: 0,
++    acceptanceSequence: 0,
++    humanAcceptedAt: null,
++    humanOriginalId: null,
++    humanRevision: null,
++  },
++  {
++    id: "thr_revised",
++    executionRevision: 7,
++    acceptanceSequence: 42,
++    humanAcceptedAt: 1700,
++    humanOriginalId: "orig_1",
++    humanRevision: 3,
++  },
++];
++
++describe("downstream thread columns across native table rebuilds", () => {
++  it("preserves values and children through the users rebuild and a repeat start", () => {
++    const db = createConnection(":memory:");
++    try {
++      seedPreUsersInstallation(db);
++      expect(threadColumns(db)).toEqual(PRESERVED);
++
++      migrate(db);
++
++      expect(threadColumns(db)).toEqual(PRESERVED);
++      expect(
++        db.$client
++          .prepare(
++            "SELECT created_by_user_id IS NOT NULL AS owned FROM threads WHERE id = 'thr_revised'",
++          )
++          .get(),
++      ).toEqual({ owned: 1 });
++      expect(
++        db.$client
++          .prepare("SELECT count(*) AS n FROM thread_facet_snapshots WHERE thread_id = 'thr_revised'")
++          .get(),
++      ).toEqual({ n: 1 });
++      expect(
++        db.$client
++          .prepare(
++            "SELECT count(*) AS n FROM sqlite_master WHERE name = 'bb_p6r_migration_thread_columns'",
++          )
++          .get(),
++      ).toEqual({ n: 0 });
++      const receipts = db.$client
++        .prepare("SELECT count(*) AS n FROM __drizzle_migrations")
++        .get();
++
++      migrate(db);
++
++      expect(threadColumns(db)).toEqual(PRESERVED);
++      expect(
++        db.$client.prepare("SELECT count(*) AS n FROM __drizzle_migrations").get(),
++      ).toEqual(receipts);
++      expect(db.$client.pragma("foreign_key_check")).toEqual([]);
++    } finally {
++      db.$client.close();
++    }
++  });
++
++  it("restores a stage left by an interrupted earlier start", () => {
++    const db = createConnection(":memory:");
++    try {
++      seedPreUsersInstallation(db);
++      // Simulate a crash after the native rebuild committed: the stage exists
++      // and the rebuilt table no longer has the downstream columns.
++      db.$client.exec(`
++        CREATE TABLE bb_p6r_migration_thread_columns (thread_id TEXT PRIMARY KEY NOT NULL,
++          execution_revision integer DEFAULT 0, message_acceptance_sequence integer DEFAULT 0,
++          last_visible_human_accepted_at integer, last_visible_human_original_id text,
++          last_visible_human_revision integer);
++        INSERT INTO bb_p6r_migration_thread_columns SELECT id, execution_revision,
++          message_acceptance_sequence, last_visible_human_accepted_at,
++          last_visible_human_original_id, last_visible_human_revision FROM threads;
++        UPDATE threads SET execution_revision = 0, message_acceptance_sequence = 0,
++          last_visible_human_accepted_at = NULL, last_visible_human_original_id = NULL,
++          last_visible_human_revision = NULL;
++      `);
++
++      migrate(db);
++
++      expect(threadColumns(db)).toEqual(PRESERVED);
++    } finally {
++      db.$client.close();
++    }
++  });
++
++  it("refuses a wrong-hash receipt before writing anything", () => {
++    const db = createConnection(":memory:");
++    try {
++      seedPreUsersInstallation(db);
++      db.$client.exec(
++        "UPDATE __drizzle_migrations SET hash = 'not-the-migration' WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)",
++      );
++      const before = db.$client
++        .prepare("SELECT count(*) AS n FROM __drizzle_migrations")
++        .get();
++
++      expect(() => migrate(db)).toThrow(/Mismatched applied migration hashes before migration/);
++
++      expect(
++        db.$client.prepare("SELECT count(*) AS n FROM __drizzle_migrations").get(),
++      ).toEqual(before);
++      expect(
++        db.$client
++          .prepare("SELECT count(*) AS n FROM pragma_table_info('threads') WHERE name = 'created_by_user_id'")
++          .get(),
++      ).toEqual({ n: 0 });
++      expect(threadColumns(db)).toEqual(PRESERVED);
++    } finally {
++      db.$client.close();
++    }
++  });
++
++  it("checks foreign keys when the schema changes but not on an unchanged start", () => {
++    const db = createConnection(":memory:");
++    try {
++      migrate(db);
++      db.$client.pragma("foreign_keys = OFF");
++      db.$client.exec(`
++        INSERT INTO thread_facet_snapshots (type_scope, type_owner, local_name, assignment_scope,
++          thread_id, owner_generation, source_version, updated_at)
++        VALUES ('plugin', 'probe', 'status', 'shared-thread', 'thr_missing', 1, 1, 1);
++      `);
++      db.$client.pragma("foreign_keys = ON");
++
++      // Nothing pending: the whole-database check is skipped.
++      expect(() => migrate(db)).not.toThrow();
++
++      // A pending native migration makes this a transition start again.
++      dropUsersSchema(db);
++      expect(() => migrate(db)).toThrow(/Foreign key integrity check failed/);
++    } finally {
++      db.$client.close();
++    }
++  });
++});
 diff --git a/packages/db/test/environment-classification-migration.test.ts b/packages/db/test/environment-classification-migration.test.ts
 new file mode 100644
 index 0000000000..a9474be892
@@ -19291,10 +20640,10 @@ index 0000000000..6eefd1d5f7
 +ALTER TABLE `context_magnet_contribution_trace_snapshots` ADD `admission_attempt_high_water_sequence` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 +ALTER TABLE `context_magnet_contribution_trace_snapshots` ADD `admission_retention_high_water_sequence` integer DEFAULT 0 NOT NULL;
 diff --git a/packages/db/test/helpers/rewind.ts b/packages/db/test/helpers/rewind.ts
-index 1de302d8f5..2b15d3156e 100644
+index ef4dae46f7..99dda85c61 100644
 --- a/packages/db/test/helpers/rewind.ts
 +++ b/packages/db/test/helpers/rewind.ts
-@@ -65,6 +65,14 @@ export function dropThreadParentNotificationsColumn(db: DbConnection): void {
+@@ -92,6 +92,14 @@ export function dropThreadParentNotificationsColumn(db: DbConnection): void {
    }
  }
  
@@ -19309,8 +20658,42 @@ index 1de302d8f5..2b15d3156e 100644
  export const QUEUED_MESSAGE_STATE_MIGRATION_WHEN = 1792010323040;
  
  interface QueuedTableColumn {
+@@ -281,6 +289,33 @@ function restoreThreadsBeforeUsers(db: DbConnection): void {
+         "CREATE TABLE `__rewind_threads`",
+       ),
+     );
++    // Keep downstream columns (such as execution_revision) the way an
++    // installed pre-users database has them.
++    const rewound = new Set(
++      sqlite
++        .prepare<[], { name: string }>("PRAGMA table_info(__rewind_threads)")
++        .all()
++        .map((entry) => entry.name),
++    );
++    for (const column of sqlite
++      .prepare<
++        [],
++        { name: string; type: string; notnull: number; dflt_value: string | null }
++      >("PRAGMA table_info(threads)")
++      .all()) {
++      if (column.name === "created_by_user_id" || rewound.has(column.name)) {
++        continue;
++      }
++      const required =
++        column.notnull === 1 && column.dflt_value !== null
++          ? ` DEFAULT ${column.dflt_value} NOT NULL`
++          : column.dflt_value !== null
++            ? ` DEFAULT ${column.dflt_value}`
++            : "";
++      sqlite.exec(
++        `ALTER TABLE \`__rewind_threads\` ADD COLUMN \`${column.name}\` ${column.type}${required}`,
++      );
++    }
+     sqlite.exec(
+       `INSERT INTO \`__rewind_threads\` (${kept}) SELECT ${kept} FROM \`threads\``,
+     );
 diff --git a/packages/db/test/migrate.test.ts b/packages/db/test/migrate.test.ts
-index 5cdbf7e0c0..fe50ce63d9 100644
+index a9de195033..e6b96fc18f 100644
 --- a/packages/db/test/migrate.test.ts
 +++ b/packages/db/test/migrate.test.ts
 @@ -1,7 +1,9 @@
@@ -19326,15 +20709,15 @@ index 5cdbf7e0c0..fe50ce63d9 100644
  import { publishedMigrationWhensByTag } from "../src/migration-history.js";
  import {
    dropPluginEnabledFollowsDefaultColumn,
-@@ -25,6 +27,7 @@ import {
+@@ -29,6 +31,7 @@ import {
    dropServerAccessRouteTables,
    dropThreadStatusChangedAtColumn,
    restoreDiffViewedFilesTable,
 +  dropEnvironmentSecretClassificationColumn,
    dropQueuedMessageEditHeldUntilColumn,
    rewindQueuedMessageStateMigration,
- } from "./helpers/rewind.js";
-@@ -40,7 +43,6 @@ import {
+   dropUsersSchema,
+@@ -45,7 +48,6 @@ import {
    noopNotifier,
    upsertHost,
    type DbConnection,
@@ -19342,15 +20725,15 @@ index 5cdbf7e0c0..fe50ce63d9 100644
  } from "../src/index.js";
  import {
    createMigratedConnection,
-@@ -48,6 +50,7 @@ import {
- } from "../src/testing.js";
+@@ -54,6 +56,7 @@ import {
  
+ import { getOwnerUserId } from "../src/data/users.js";
  type InsertMigrationParameters = [string, number];
 +type InsertAppSettingParameters = [string, string, number];
  type DeleteMigrationParameters = [number];
  type DeleteMigrationsParameters = [number, number, number, number];
  type TableNameParameters = [string];
-@@ -284,6 +287,259 @@ const projectSourcesDefaultIndexMigrationWhen = (
+@@ -290,6 +293,259 @@ const projectSourcesDefaultIndexMigrationWhen = (
  ).entries.find(
    (entry) => entry.tag === "0155_declare_project_sources_default_index",
  )!.when;
@@ -19610,7 +20993,7 @@ index 5cdbf7e0c0..fe50ce63d9 100644
  
  function restoreWideExperimentsTable(db: DbConnection): void {
    const columns = db.$client
-@@ -753,6 +1009,41 @@ function dropMarketplaceStatsColumn(db: DbConnection): void {
+@@ -759,6 +1015,41 @@ function dropMarketplaceStatsColumn(db: DbConnection): void {
    }
  }
  
@@ -19652,7 +21035,7 @@ index 5cdbf7e0c0..fe50ce63d9 100644
  /**
   * Undo migration 0110, the dispatch-queue rework.
   *
-@@ -865,6 +1156,7 @@ function dropQueuedMessageAttemptColumns(db: DbConnection): void {
+@@ -879,6 +1170,7 @@ function dropQueuedMessageAttemptColumns(db: DbConnection): void {
  function dropQueueReworkSchema(db: DbConnection): void {
    dropQueuedMessageAttemptColumns(db);
    rewindEnvironmentProvisioningMigration(db);
@@ -19660,7 +21043,7 @@ index 5cdbf7e0c0..fe50ce63d9 100644
    // Indexes first: SQLite refuses to drop a column an existing index names.
    for (const index of [
      "queued_thread_messages_due_idx",
-@@ -2747,6 +3039,7 @@ describe("migrate", () => {
+@@ -2779,6 +3071,7 @@ describe("migrate", () => {
          projectId: project.id,
          providerId: "codex",
        });
@@ -19668,7 +21051,7 @@ index 5cdbf7e0c0..fe50ce63d9 100644
        dropThreadStatusChangedAtColumn(db);
        dropThreadRunStateTables(db);
        dropServerAccessRouteTables(db);
-@@ -3538,50 +3831,15 @@ describe("migrate", () => {
+@@ -3577,50 +3870,15 @@ describe("migrate", () => {
      }
    });
  
@@ -19725,15 +21108,15 @@ index 5cdbf7e0c0..fe50ce63d9 100644
    });
  
    it("defers destructive legacy cleanup while preserving state backfills", () => {
-@@ -3609,6 +3867,7 @@ describe("migrate", () => {
-       rewindThreadFailureKindColumn(db);
+@@ -3652,6 +3910,7 @@ describe("migrate", () => {
+       rewindHostMachineKindColumns(db);
        rewindThreadPurgeStartedColumn(db);
        dropQueuedMessageSourcesAndCompactFirstColumns(db);
 +      dropEnvironmentSecretClassificationColumn(db);
        db.$client.prepare("DROP INDEX projects_deleted_idx").run();
        db.$client.prepare("ALTER TABLE projects DROP COLUMN deleted_at").run();
        db.$client.prepare("ALTER TABLE events ADD producer_event_id text").run();
-@@ -5034,114 +5293,805 @@ describe("migrate", () => {
+@@ -5088,114 +5347,805 @@ describe("migrate", () => {
    });
  });
  
@@ -20640,7 +22023,7 @@ index 5cdbf7e0c0..fe50ce63d9 100644
  
      try {
        seedPreProviderEnvironments(db);
-@@ -5519,6 +6469,7 @@ describe("environment and thread startup ownership migration", () => {
+@@ -5573,6 +6523,7 @@ describe("environment and thread startup ownership migration", () => {
      (phase) => {
        const db = createMigratedConnection();
        try {
@@ -20648,7 +22031,7 @@ index 5cdbf7e0c0..fe50ce63d9 100644
          rewindMachineProvidersMigration(db);
          rewindEnvironmentProvisioningMigration(db);
          dropQueuedMessageAttemptColumns(db);
-@@ -5645,3 +6596,48 @@ describe("environment and thread startup ownership migration", () => {
+@@ -5699,3 +6650,48 @@ describe("environment and thread startup ownership migration", () => {
      },
    );
  });
@@ -20698,10 +22081,10 @@ index 5cdbf7e0c0..fe50ce63d9 100644
 +  });
 +});
 diff --git a/packages/db/test/pane-focus-bindings-migration.test.ts b/packages/db/test/pane-focus-bindings-migration.test.ts
-index 6b2a605602..2703580bdb 100644
+index b088ef7102..359d6e8b92 100644
 --- a/packages/db/test/pane-focus-bindings-migration.test.ts
 +++ b/packages/db/test/pane-focus-bindings-migration.test.ts
-@@ -27,6 +27,7 @@ import {
+@@ -31,6 +31,7 @@ import {
    dropThreadRunStateTables,
    dropServerAccessRouteTables,
    dropThreadStatusChangedAtColumn,
@@ -20709,8 +22092,8 @@ index 6b2a605602..2703580bdb 100644
    dropQueuedMessageEditHeldUntilColumn,
  } from "./helpers/rewind.js";
  
-@@ -84,6 +85,7 @@ function upgradeDatabase(overrides: AppKeybindingOverrides | undefined) {
-   rewindThreadFailureKindColumn(db);
+@@ -92,6 +93,7 @@ function upgradeDatabase(overrides: AppKeybindingOverrides | undefined) {
+   rewindHostMachineKindColumns(db);
    rewindThreadPurgeStartedColumn(db);
    dropQueuedMessageSourcesAndCompactFirstColumns(db);
 +  dropEnvironmentSecretClassificationColumn(db);
@@ -20718,10 +22101,10 @@ index 6b2a605602..2703580bdb 100644
      .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
      .run(migrationTimestamp);
 diff --git a/packages/db/test/queued-message-state-migration.test.ts b/packages/db/test/queued-message-state-migration.test.ts
-index 9744965087..88f73b4171 100644
+index 2fa7675c03..5f14a79462 100644
 --- a/packages/db/test/queued-message-state-migration.test.ts
 +++ b/packages/db/test/queued-message-state-migration.test.ts
-@@ -24,6 +24,7 @@ import {
+@@ -28,6 +28,7 @@ import {
    dropThreadRunStateTables,
    dropServerAccessRouteTables,
    dropThreadStatusChangedAtColumn,
@@ -20729,8 +22112,8 @@ index 9744965087..88f73b4171 100644
    rewindQueuedMessageStateMigration,
  } from "./helpers/rewind.js";
  
-@@ -87,6 +88,7 @@ function rewoundDatabase(): { db: DbConnection; threadId: string } {
-   rewindThreadFailureKindColumn(db);
+@@ -97,6 +98,7 @@ function rewoundDatabase(): { db: DbConnection; threadId: string } {
+   rewindHostMachineKindColumns(db);
    rewindThreadPurgeStartedColumn(db);
    dropQueuedMessageSourcesAndCompactFirstColumns(db);
 +  dropEnvironmentSecretClassificationColumn(db);
@@ -20738,10 +22121,10 @@ index 9744965087..88f73b4171 100644
  }
  
 diff --git a/packages/db/test/sidebar-installation-defaults.test.ts b/packages/db/test/sidebar-installation-defaults.test.ts
-index 323a180aff..509041217c 100644
+index 3086ecc89a..a2c0e2ed89 100644
 --- a/packages/db/test/sidebar-installation-defaults.test.ts
 +++ b/packages/db/test/sidebar-installation-defaults.test.ts
-@@ -29,6 +29,7 @@ import {
+@@ -33,6 +33,7 @@ import {
    dropThreadRunStateTables,
    dropServerAccessRouteTables,
    dropThreadStatusChangedAtColumn,
@@ -20749,8 +22132,8 @@ index 323a180aff..509041217c 100644
    dropQueuedMessageEditHeldUntilColumn,
  } from "./helpers/rewind.js";
  
-@@ -122,6 +123,7 @@ describe.each(["project", "thread", "preference"] as const)(
-           rewindThreadFailureKindColumn(db);
+@@ -132,6 +133,7 @@ describe.each(["project", "thread", "preference"] as const)(
+           rewindHostMachineKindColumns(db);
            rewindThreadPurgeStartedColumn(db);
            dropQueuedMessageSourcesAndCompactFirstColumns(db);
 +  dropEnvironmentSecretClassificationColumn(db);
@@ -20758,10 +22141,10 @@ index 323a180aff..509041217c 100644
              .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
              .run(SIDEBAR_INSTALLATION_DEFAULTS_MIGRATION_TIMESTAMP);
 diff --git a/packages/db/test/thread-drafts-migration.test.ts b/packages/db/test/thread-drafts-migration.test.ts
-index 514e09965a..be2ffa34a1 100644
+index 179c9a0480..16dc84803f 100644
 --- a/packages/db/test/thread-drafts-migration.test.ts
 +++ b/packages/db/test/thread-drafts-migration.test.ts
-@@ -30,6 +30,7 @@ import {
+@@ -35,6 +35,7 @@ import {
    dropThreadRunStateTables,
    dropServerAccessRouteTables,
    dropThreadStatusChangedAtColumn,
@@ -20769,8 +22152,8 @@ index 514e09965a..be2ffa34a1 100644
    dropQueuedMessageEditHeldUntilColumn,
  } from "./helpers/rewind.js";
  
-@@ -148,6 +149,7 @@ it.each([false, true])(
-       rewindThreadFailureKindColumn(db);
+@@ -164,6 +165,7 @@ it.each([false, true])(
+       rewindHostMachineKindColumns(db);
        rewindThreadPurgeStartedColumn(db);
        dropQueuedMessageSourcesAndCompactFirstColumns(db);
 +      dropEnvironmentSecretClassificationColumn(db);

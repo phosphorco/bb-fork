@@ -1,14 +1,58 @@
-From a5ef374217b34c5d749174b2d670c7e0f2e2c801 Mon Sep 17 00:00:00 2001
+From c977baf2fa0662780b81173e9fe04dfa6b868b6a Mon Sep 17 00:00:00 2001
 From: Cole Lawrence <cole@colelawrence.com>
 Date: Fri, 13 Nov 2026 20:23:59 -0300
 Subject: [PATCH] Team navigation and diagnostics
 
+---
+ .../RemotePathBrowser.createFolder.test.tsx   |   3 +-
+ .../MachineEnvironmentImportDialog.tsx        |   3 +-
+ .../MachineEnvironmentSettings.stories.tsx    |  47 +++++-
+ .../MachineEnvironmentSettings.test.tsx       | 154 ++++++++++++++++-
+ .../settings/MachineEnvironmentSettings.tsx   |  90 +++++++---
+ .../P6rIdentitySettingsSection.test.tsx       | 157 ++++++++++++++++++
+ .../settings/P6rIdentitySettingsSection.tsx   | 125 ++++++++++++++
+ .../src/components/settings/SettingsPage.tsx  |   1 +
+ .../components/settings/settings-search.ts    |   4 +
+ .../components/settings/settings-sections.ts  |   1 +
+ .../sidebar/SidebarNavigationModel.tsx        | 106 ++++++++++++
+ .../sidebar/SidebarNavigationRail.test.tsx    |  27 +++
+ .../useSidebarNavigationArrangement.ts        |  32 ++--
+ .../composer/useQueuedMessageActions.ts       |  12 ++
+ .../timeline/ConversationMessageContent.tsx   |  13 ++
+ .../thread/timeline/P6rMessageAuthorLabel.tsx |  54 ++++++
+ .../thread/timeline/ThreadTimelineRows.tsx    |   2 +
+ .../ui/markdown-code-highlight.test.ts        |  74 +++++++++
+ .../components/ui/markdown-code-highlight.ts  |  37 +++++
+ .../cache-owners/realtime-cache-registry.ts   |   8 +
+ .../hooks/cache-owners/thread-entity-store.ts |   1 +
+ .../thread-runtime-cache-owner.ts             |   1 +
+ .../src/hooks/realtime-cache-effects.test.ts  |  26 +++
+ apps/app/src/lib/mutation-errors.test.ts      | 147 ++++++++++++++++
+ apps/app/src/lib/mutation-errors.ts           | 114 ++++++++++++-
+ .../src/lib/plugin-sidebar-threads.test.ts    |  23 +++
+ apps/app/src/lib/plugin-sidebar-threads.ts    |   1 +
+ apps/app/src/lib/plugin-slots.ts              |   8 +
+ apps/app/src/views/SettingsView.tsx           |   3 +
+ .../ThreadDetailPromptArea.test.tsx           |   1 +
+ packages/shared-ui/package.json               |   5 +
+ packages/shared-ui/src/lib/pkl-highlight.ts   | 135 +++++++++++++++
+ plugins/monaco-editor/lib/languages.ts        |   1 +
+ plugins/monaco-editor/lib/pkl-highlight.ts    | 135 +++++++++++++++
+ plugins/monaco-editor/lib/pkl-language.ts     |  56 +++++++
+ plugins/monaco-editor/monaco-bundle/editor.js |   4 +
+ 36 files changed, 1559 insertions(+), 52 deletions(-)
+ create mode 100644 apps/app/src/components/settings/P6rIdentitySettingsSection.test.tsx
+ create mode 100644 apps/app/src/components/settings/P6rIdentitySettingsSection.tsx
+ create mode 100644 apps/app/src/components/thread/timeline/P6rMessageAuthorLabel.tsx
+ create mode 100644 packages/shared-ui/src/lib/pkl-highlight.ts
+ create mode 100644 plugins/monaco-editor/lib/pkl-highlight.ts
+ create mode 100644 plugins/monaco-editor/lib/pkl-language.ts
 
 diff --git a/apps/app/src/components/dialogs/RemotePathBrowser.createFolder.test.tsx b/apps/app/src/components/dialogs/RemotePathBrowser.createFolder.test.tsx
-index 0912bbf67f..a02d308985 100644
+index 9bd418386c..1f7ba18d75 100644
 --- a/apps/app/src/components/dialogs/RemotePathBrowser.createFolder.test.tsx
 +++ b/apps/app/src/components/dialogs/RemotePathBrowser.createFolder.test.tsx
-@@ -49,7 +49,8 @@ beforeEach(() => {
+@@ -59,7 +59,8 @@ beforeEach(() => {
    );
  });
  
@@ -356,10 +400,10 @@ index a56ee2b504..c5c8f05620 100644
    );
  });
 diff --git a/apps/app/src/components/settings/MachineEnvironmentSettings.tsx b/apps/app/src/components/settings/MachineEnvironmentSettings.tsx
-index ad5af6ff32..34dcfd150c 100644
+index ebeea73e27..38a77c5959 100644
 --- a/apps/app/src/components/settings/MachineEnvironmentSettings.tsx
 +++ b/apps/app/src/components/settings/MachineEnvironmentSettings.tsx
-@@ -28,10 +28,13 @@ import { machineEnvironmentQueryKey } from "@/hooks/queries/query-keys";
+@@ -29,10 +29,13 @@ import { SettingsInfoNote } from "./SettingsInfoNote";
  
  const GLOBAL_SCOPE = "global";
  
@@ -374,7 +418,7 @@ index ad5af6ff32..34dcfd150c 100644
  };
  
  type EnvironmentEntry =
-@@ -93,6 +96,7 @@ export function ScopedMachineEnvironmentSettings({
+@@ -109,6 +112,7 @@ export function ScopedMachineEnvironmentSettings({
        variables: rows.map((row) => ({
          name: row.name,
          value: row.value,
@@ -382,7 +426,7 @@ index ad5af6ff32..34dcfd150c 100644
          note: row.note,
        })),
      };
-@@ -164,11 +168,14 @@ export function MachineEnvironmentSettingsContent({
+@@ -186,11 +190,14 @@ export function MachineEnvironmentSettingsContent({
        nameLocked: true,
      }));
    const issues = rows.map((row) => {
@@ -397,7 +441,7 @@ index ad5af6ff32..34dcfd150c 100644
        note: row.note,
      });
      return result.success
-@@ -203,7 +210,8 @@ export function MachineEnvironmentSettingsContent({
+@@ -225,7 +232,8 @@ export function MachineEnvironmentSettingsContent({
            base === undefined ||
            base.name !== row.name ||
            base.note !== row.note ||
@@ -407,7 +451,7 @@ index ad5af6ff32..34dcfd150c 100644
          );
        }));
    const change = (id: string, patch: Partial<DraftRow>) => {
-@@ -218,7 +226,7 @@ export function MachineEnvironmentSettingsContent({
+@@ -240,7 +248,7 @@ export function MachineEnvironmentSettingsContent({
          nameLocked: false,
          name: "",
          value: "",
@@ -416,7 +460,7 @@ index ad5af6ff32..34dcfd150c 100644
          note: null,
        },
      ]);
-@@ -227,14 +235,15 @@ export function MachineEnvironmentSettingsContent({
+@@ -249,14 +257,15 @@ export function MachineEnvironmentSettingsContent({
      for (const entry of entries) {
        const index = next.findIndex((row) => row.name === entry.name);
        const existing = index === -1 ? undefined : next[index];
@@ -434,7 +478,7 @@ index ad5af6ff32..34dcfd150c 100644
            note: null,
          });
      }
-@@ -333,6 +342,7 @@ export function MachineEnvironmentSettingsContent({
+@@ -355,6 +364,7 @@ export function MachineEnvironmentSettingsContent({
                  }
                  onNameChange={(name) => change(entry.row.id, { name })}
                  onValueChange={(value) => change(entry.row.id, { value })}
@@ -442,7 +486,7 @@ index ad5af6ff32..34dcfd150c 100644
                  onToggleReveal={() =>
                    setVisible((current) => {
                      const next = new Set(current);
-@@ -559,7 +569,7 @@ export function MachineEnvironmentInheritedRow({
+@@ -581,7 +591,7 @@ export function MachineEnvironmentInheritedRow({
          <Input
            className="font-mono"
            aria-label={`Global value for ${variable.name}`}
@@ -451,7 +495,7 @@ index ad5af6ff32..34dcfd150c 100644
            readOnly
          />
          <Button
-@@ -595,6 +605,7 @@ export function MachineEnvironmentVariableRow({
+@@ -617,6 +627,7 @@ export function MachineEnvironmentVariableRow({
    onBlur,
    onNameChange,
    onValueChange,
@@ -459,7 +503,7 @@ index ad5af6ff32..34dcfd150c 100644
    onToggleReveal,
    onRemove,
  }: {
-@@ -607,6 +618,7 @@ export function MachineEnvironmentVariableRow({
+@@ -629,6 +640,7 @@ export function MachineEnvironmentVariableRow({
    onBlur: () => void;
    onNameChange: (name: string) => void;
    onValueChange: (value: string) => void;
@@ -467,7 +511,7 @@ index ad5af6ff32..34dcfd150c 100644
    onToggleReveal: () => void;
    onRemove: () => void;
  }) {
-@@ -628,25 +640,31 @@ export function MachineEnvironmentVariableRow({
+@@ -650,25 +662,31 @@ export function MachineEnvironmentVariableRow({
            <Input
              className="min-w-0 pr-9 font-mono"
              aria-label={`Value for ${row.name || `variable ${index + 1}`}`}
@@ -512,7 +556,7 @@ index ad5af6ff32..34dcfd150c 100644
          </div>
          <Button
            size="icon"
-@@ -659,6 +677,32 @@ export function MachineEnvironmentVariableRow({
+@@ -681,6 +699,32 @@ export function MachineEnvironmentVariableRow({
            <Icon name="X" className="size-4" />
          </Button>
        </div>
@@ -545,7 +589,7 @@ index ad5af6ff32..34dcfd150c 100644
        {caption && <p className={ROW_CAPTION_CLASS_NAME}>{caption}</p>}
        {error && (
          <p role="alert" className="text-xs text-destructive-text">
-@@ -668,3 +712,11 @@ export function MachineEnvironmentVariableRow({
+@@ -690,3 +734,11 @@ export function MachineEnvironmentVariableRow({
      </div>
    );
  }
@@ -851,8 +895,20 @@ index 0000000000..e1bce7b21d
 +    </SettingsSection>
 +  );
 +}
+diff --git a/apps/app/src/components/settings/SettingsPage.tsx b/apps/app/src/components/settings/SettingsPage.tsx
+index 4794fcdf76..618af86ce1 100644
+--- a/apps/app/src/components/settings/SettingsPage.tsx
++++ b/apps/app/src/components/settings/SettingsPage.tsx
+@@ -23,6 +23,7 @@ const SETTINGS_PAGE_DESCRIPTIONS: Record<SettingsSectionId, string | null> = {
+   community: null,
+   plugins: PLUGINS_INSTALLED_DESCRIPTION,
+   marketplaces: null,
++  p6rIdentity: null,
+ };
+ 
+ function getSettingsPageDescription(id: SettingsSectionId): string | null {
 diff --git a/apps/app/src/components/settings/settings-search.ts b/apps/app/src/components/settings/settings-search.ts
-index 68ab51da1c..9fa80f7588 100644
+index 7a1f620a4f..7614be7dac 100644
 --- a/apps/app/src/components/settings/settings-search.ts
 +++ b/apps/app/src/components/settings/settings-search.ts
 @@ -39,6 +39,10 @@ export const SETTINGS_SEARCH_INDEX: Record<
@@ -867,7 +923,7 @@ index 68ab51da1c..9fa80f7588 100644
      keywords: ["preferences"],
      settings: [
 diff --git a/apps/app/src/components/settings/settings-sections.ts b/apps/app/src/components/settings/settings-sections.ts
-index 82d7e714d2..fe3a683773 100644
+index 74b7ee86d9..cc36797f37 100644
 --- a/apps/app/src/components/settings/settings-sections.ts
 +++ b/apps/app/src/components/settings/settings-sections.ts
 @@ -4,6 +4,7 @@ import { SETTINGS_ROUTE_PATH } from "@/lib/route-paths";
@@ -879,7 +935,7 @@ index 82d7e714d2..fe3a683773 100644
    { icon: "AiBrain01", id: "ai-services", label: "AI services" },
    { icon: "Palette", id: "appearance", label: "Appearance" },
 diff --git a/apps/app/src/components/sidebar/SidebarNavigationModel.tsx b/apps/app/src/components/sidebar/SidebarNavigationModel.tsx
-index a748b7cad9..6040decbd9 100644
+index a77f2bee94..a6d45685d6 100644
 --- a/apps/app/src/components/sidebar/SidebarNavigationModel.tsx
 +++ b/apps/app/src/components/sidebar/SidebarNavigationModel.tsx
 @@ -1,5 +1,6 @@
@@ -1026,7 +1082,7 @@ index a748b7cad9..6040decbd9 100644
      </SidebarNavigationModelContext.Provider>
    );
 diff --git a/apps/app/src/components/sidebar/SidebarNavigationRail.test.tsx b/apps/app/src/components/sidebar/SidebarNavigationRail.test.tsx
-index 98f24c270d..71d09b4bb2 100644
+index 6444b1b5c1..20c730b153 100644
 --- a/apps/app/src/components/sidebar/SidebarNavigationRail.test.tsx
 +++ b/apps/app/src/components/sidebar/SidebarNavigationRail.test.tsx
 @@ -11,6 +11,7 @@ import {
@@ -1045,7 +1101,7 @@ index 98f24c270d..71d09b4bb2 100644
  const mocks = vi.hoisted(() => ({
    dispatch: vi.fn(),
    onNavigate: vi.fn(),
-@@ -788,6 +790,31 @@ describe("Rail", () => {
+@@ -809,6 +811,31 @@ describe("Rail", () => {
      ).toBe("warning");
    });
  
@@ -1216,7 +1272,7 @@ index 812229c16e..a38af5fb74 100644
      },
      [onSendSuccess, sendProcessingPersistence, sendQueuedMessage, threadId],
 diff --git a/apps/app/src/components/thread/timeline/ConversationMessageContent.tsx b/apps/app/src/components/thread/timeline/ConversationMessageContent.tsx
-index 52ecff2576..2cef8d9a29 100644
+index 1c179796b6..65b2991212 100644
 --- a/apps/app/src/components/thread/timeline/ConversationMessageContent.tsx
 +++ b/apps/app/src/components/thread/timeline/ConversationMessageContent.tsx
 @@ -6,6 +6,8 @@ import {
@@ -1228,8 +1284,8 @@ index 52ecff2576..2cef8d9a29 100644
  import type {
    TimelineConversationAttachments,
    TimelineRowBase,
-@@ -101,6 +103,8 @@ interface ConversationMessageContentUserProps extends ConversationMessageContent
-   onEdit?: () => void;
+@@ -96,6 +98,8 @@ interface ConversationMessageContentUserProps extends ConversationMessageContent
+   mentions: readonly PromptTextMention[];
    resolveMentionLink?: PromptMentionLinkResolver;
    onTitleAction?: TimelineTitleActionResolver;
 +  p6rAuthor?: P6rMessageAuthor;
@@ -1237,7 +1293,7 @@ index 52ecff2576..2cef8d9a29 100644
    senderThreadId: TimelineUserConversationRow["senderThreadId"];
    senderThreadProjectId?: string;
    senderThreadTitle: string | null;
-@@ -157,6 +161,8 @@ interface UserConversationMessageProps {
+@@ -141,6 +145,8 @@ interface UserConversationMessageProps {
    projectId?: string;
    resolveMentionLink?: PromptMentionLinkResolver;
    onTitleAction?: TimelineTitleActionResolver;
@@ -1246,7 +1302,7 @@ index 52ecff2576..2cef8d9a29 100644
    senderThreadId: TimelineUserConversationRow["senderThreadId"];
    senderThreadProjectId: string | null;
    senderThreadTitle: string | null;
-@@ -337,6 +343,8 @@ function UserConversationMessage({
+@@ -314,6 +320,8 @@ function UserConversationMessage({
    projectId,
    resolveMentionLink,
    onTitleAction,
@@ -1255,7 +1311,7 @@ index 52ecff2576..2cef8d9a29 100644
    senderThreadId,
    senderThreadProjectId,
    senderThreadTitle,
-@@ -422,6 +430,9 @@ function UserConversationMessage({
+@@ -399,6 +407,9 @@ function UserConversationMessage({
    return (
      <div className="w-full" data-message-column="">
        <div className="group/message ml-auto flex w-fit max-w-[70%] flex-col items-end">
@@ -1265,7 +1321,7 @@ index 52ecff2576..2cef8d9a29 100644
          {requestLabel ? (
            <div className="mb-1 flex items-center justify-end gap-2">
              <TurnRequestLabel
-@@ -652,6 +663,8 @@ export function ConversationMessageContent(
+@@ -573,6 +584,8 @@ export function ConversationMessageContent(
          projectId={projectId}
          resolveMentionLink={props.resolveMentionLink}
          onTitleAction={props.onTitleAction}
@@ -1335,10 +1391,10 @@ index 0000000000..0703782db5
 +  );
 +}
 diff --git a/apps/app/src/components/thread/timeline/ThreadTimelineRows.tsx b/apps/app/src/components/thread/timeline/ThreadTimelineRows.tsx
-index a8d7708c3b..d9fbae00f4 100644
+index c9a9ca0c5d..23ef7c084b 100644
 --- a/apps/app/src/components/thread/timeline/ThreadTimelineRows.tsx
 +++ b/apps/app/src/components/thread/timeline/ThreadTimelineRows.tsx
-@@ -1006,6 +1006,8 @@ const ConversationRowContent = memo(function ConversationRowContent({
+@@ -942,6 +942,8 @@ const ConversationRowContent = memo(function ConversationRowContent({
            projectId={projectId}
            resolveMentionLink={resolveMentionLink}
            resolveUserAttachmentImageSrc={resolveUserAttachmentImageSrc}
@@ -1348,7 +1404,7 @@ index a8d7708c3b..d9fbae00f4 100644
            onTitleAction={onTitleAction}
            senderThreadId={row.senderThreadId}
 diff --git a/apps/app/src/components/ui/markdown-code-highlight.test.ts b/apps/app/src/components/ui/markdown-code-highlight.test.ts
-index bca1c3a508..6d5a0ab27a 100644
+index c7fea341af..d1c4b4828b 100644
 --- a/apps/app/src/components/ui/markdown-code-highlight.test.ts
 +++ b/apps/app/src/components/ui/markdown-code-highlight.test.ts
 @@ -1,3 +1,7 @@
@@ -1356,10 +1412,10 @@ index bca1c3a508..6d5a0ab27a 100644
 +  tokenizePklLine,
 +  type PklHighlightState,
 +} from "@bb/shared-ui/pkl-highlight";
- import { readFileSync } from "node:fs";
  import { highlight } from "sugar-high";
  import { describe, expect, it, vi } from "vitest";
-@@ -198,3 +202,73 @@ describe("highlightMarkdownCode", () => {
+ import { highlightMarkdownCode } from "./markdown-code-highlight.js";
+@@ -163,3 +167,73 @@ describe("highlightMarkdownCode", () => {
      expect(highlight).toHaveBeenCalledTimes(1);
    });
  });
@@ -1490,10 +1546,10 @@ index 368f0d5c02..bd00808c6a 100644
 +  return render({ value: code, lines });
 +}
 diff --git a/apps/app/src/hooks/cache-owners/realtime-cache-registry.ts b/apps/app/src/hooks/cache-owners/realtime-cache-registry.ts
-index 7858eaba11..8b7a486365 100644
+index 69ce6370fe..5539b1b54f 100644
 --- a/apps/app/src/hooks/cache-owners/realtime-cache-registry.ts
 +++ b/apps/app/src/hooks/cache-owners/realtime-cache-registry.ts
-@@ -432,6 +432,14 @@ export const REALTIME_THREAD_CHANGE_REGISTRY = {
+@@ -436,6 +436,14 @@ export const REALTIME_THREAD_CHANGE_REGISTRY = {
        dirtyThreadStorageQueriesForThread,
      ],
    },
@@ -1509,7 +1565,7 @@ index 7858eaba11..8b7a486365 100644
      flush: "debounced",
      dirty: [markThreadDetailQueryStale, dirtyActiveThreadListQueries],
 diff --git a/apps/app/src/hooks/cache-owners/thread-entity-store.ts b/apps/app/src/hooks/cache-owners/thread-entity-store.ts
-index ad4051c7d2..c3a4e5a237 100644
+index 1bb733925f..b2d0b2f3fe 100644
 --- a/apps/app/src/hooks/cache-owners/thread-entity-store.ts
 +++ b/apps/app/src/hooks/cache-owners/thread-entity-store.ts
 @@ -46,6 +46,7 @@ export interface ThreadEntity {
@@ -1521,10 +1577,10 @@ index ad4051c7d2..c3a4e5a237 100644
    pinSortKey: true,
    hasPendingInteraction: true,
 diff --git a/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts b/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts
-index 7dc9458f82..b17691cf9f 100644
+index e1c06a6e1e..7a87b46515 100644
 --- a/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts
 +++ b/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts
-@@ -379,6 +379,7 @@ function buildOptimisticQueuedMessage({
+@@ -381,6 +381,7 @@ function buildOptimisticQueuedMessage({
      origin: null,
      originPluginId: null,
      initiator: "user",
@@ -1533,10 +1589,10 @@ index 7dc9458f82..b17691cf9f 100644
      threadId: request.id,
      content: request.input,
 diff --git a/apps/app/src/hooks/realtime-cache-effects.test.ts b/apps/app/src/hooks/realtime-cache-effects.test.ts
-index ac1256cc34..70f659d8b9 100644
+index 3ec2582613..fd2812d7c6 100644
 --- a/apps/app/src/hooks/realtime-cache-effects.test.ts
 +++ b/apps/app/src/hooks/realtime-cache-effects.test.ts
-@@ -1653,6 +1653,32 @@ describe("createRealtimeCacheEffects", () => {
+@@ -1750,6 +1750,32 @@ describe("createRealtimeCacheEffects", () => {
      effects.dispose();
    });
  
@@ -1570,18 +1626,17 @@ index ac1256cc34..70f659d8b9 100644
      vi.useFakeTimers();
      const { effects, queryClient } = createRealtimeEffectsTestContext();
 diff --git a/apps/app/src/lib/mutation-errors.test.ts b/apps/app/src/lib/mutation-errors.test.ts
-index 9ef1a676a6..09140cdba9 100644
+index f1d4574372..1aa8240a1a 100644
 --- a/apps/app/src/lib/mutation-errors.test.ts
 +++ b/apps/app/src/lib/mutation-errors.test.ts
-@@ -4,6 +4,7 @@ import { toast } from "sonner";
+@@ -4,12 +4,17 @@ import { toast } from "sonner";
  import { attachSonnerToast } from "@/components/ui/app-toast-runtime";
  import { HttpError } from "./api";
  import {
 +  formatMutationErrorDetails,
    getMutationErrorMessage,
-   getMutationErrorMeta,
    shouldShowMutationErrorToast,
-@@ -11,6 +12,10 @@ import {
+   showMutationErrorToast,
  } from "./mutation-errors";
  
  interface CapturedToastProps {
@@ -1592,7 +1647,7 @@ index 9ef1a676a6..09140cdba9 100644
    description?: ReactNode;
    title: ReactNode;
    tone: string;
-@@ -55,6 +60,17 @@ const mutationToastState = vi.hoisted(() => {
+@@ -54,6 +59,17 @@ const mutationToastState = vi.hoisted(() => {
    };
  });
  
@@ -1610,7 +1665,7 @@ index 9ef1a676a6..09140cdba9 100644
  vi.mock("sonner", () => ({
    toast: {
      custom: mutationToastState.custom,
-@@ -82,6 +98,7 @@ afterEach(() => {
+@@ -81,6 +97,7 @@ afterEach(() => {
    mutationToastState.invocations.splice(0);
    mutationToastState.custom.mockClear();
    mutationToastState.dismiss.mockClear();
@@ -1618,7 +1673,7 @@ index 9ef1a676a6..09140cdba9 100644
  });
  
  describe("getMutationErrorMeta", () => {
-@@ -189,7 +206,137 @@ describe("shouldShowMutationErrorToast", () => {
+@@ -163,7 +180,137 @@ describe("shouldShowMutationErrorToast", () => {
    });
  });
  
@@ -1923,11 +1978,11 @@ index a62daab69d..927c1f846a 100644
  }
  
 diff --git a/apps/app/src/lib/plugin-sidebar-threads.test.ts b/apps/app/src/lib/plugin-sidebar-threads.test.ts
-index 8bc2ee745e..c898f83f4f 100644
+index 5a911467c4..1438294787 100644
 --- a/apps/app/src/lib/plugin-sidebar-threads.test.ts
 +++ b/apps/app/src/lib/plugin-sidebar-threads.test.ts
-@@ -201,6 +201,28 @@ describe("toPluginSidebarThread", () => {
-     expect(toPluginSidebarThread(makeThread()).providerId).toBe("codex");
+@@ -112,6 +112,29 @@ describe("toPluginSidebarThread", () => {
+     expect(unreadAndFailed.indicator).toBe("queued-failed");
    });
  
 +  it("passes through the host-projected P6r participant profiles", () => {
@@ -1952,14 +2007,15 @@ index 8bc2ee745e..c898f83f4f 100644
 +    ]);
 +  });
 +
-   it("resolves the machine name for the thread's host", () => {
++
+   it("falls back to the host id when the machine is unknown", () => {
      const mapped = toPluginSidebarThread(
-       makeThread({ environmentHostId: "host_1" }),
+       makeThread({ environmentHostId: "host_gone" }),
 diff --git a/apps/app/src/lib/plugin-sidebar-threads.ts b/apps/app/src/lib/plugin-sidebar-threads.ts
-index ac6fb67dfa..c409e18004 100644
+index 94841544aa..45eb64ffcc 100644
 --- a/apps/app/src/lib/plugin-sidebar-threads.ts
 +++ b/apps/app/src/lib/plugin-sidebar-threads.ts
-@@ -70,6 +70,7 @@ export function toPluginSidebarThread(
+@@ -76,6 +76,7 @@ export function toPluginSidebarThread(
      providerId: entry.providerId,
      indicator,
      indicatorLabel: label,
@@ -1968,10 +2024,10 @@ index ac6fb67dfa..c409e18004 100644
      pinnedAt: entry.pinnedAt,
      pinSortKey: entry.pinSortKey,
 diff --git a/apps/app/src/lib/plugin-slots.ts b/apps/app/src/lib/plugin-slots.ts
-index e7aaebde50..1a0e59c049 100644
+index e4f799c59d..4f8d628da2 100644
 --- a/apps/app/src/lib/plugin-slots.ts
 +++ b/apps/app/src/lib/plugin-slots.ts
-@@ -24,6 +24,7 @@ import type {
+@@ -23,6 +23,7 @@ import type {
    ExperimentalIconRegistration,
    PluginSettingsSectionRegistration,
    PluginSidebarFooterActionRegistration,
@@ -1979,7 +2035,7 @@ index e7aaebde50..1a0e59c049 100644
    PluginSourceCodeRendererRegistration,
    ExperimentalThreadContextSegmentRegistration,
    ExperimentalThreadInfoRowRegistration,
-@@ -85,6 +86,7 @@ export interface PluginRegistrationSet {
+@@ -86,6 +87,7 @@ export interface PluginRegistrationSet {
    pendingInteractions?: readonly PluginPendingInteractionRegistration[];
    sidebarFooterActions: readonly PluginSidebarFooterActionRegistration[];
    experimentalSidebarFooterItems?: readonly CollectedExperimentalSidebarFooterItem[];
@@ -1987,7 +2043,7 @@ index e7aaebde50..1a0e59c049 100644
    threadLists?: readonly PluginThreadListRegistration[];
    experimentalSidebarNavigations?: readonly CollectedSidebarNavigationRegistration[];
    threadHeaderActions?: readonly LegacyThreadHeaderActionRegistration[];
-@@ -160,6 +162,8 @@ export interface PluginPendingInteractionSlot
+@@ -162,6 +164,8 @@ export interface PluginPendingInteractionSlot
    extends PluginPendingInteractionRegistration, PluginSlotBase {}
  export type PluginSidebarFooterItemSlot = CollectedSidebarFooterItem &
    PluginSlotBase;
@@ -1996,7 +2052,7 @@ index e7aaebde50..1a0e59c049 100644
  export interface PluginThreadListSlot
    extends PluginThreadListRegistration, PluginSlotBase {}
  export interface ExperimentalSidebarNavigationSlot
-@@ -231,6 +235,7 @@ export interface PluginSlotSnapshot {
+@@ -229,6 +233,7 @@ export interface PluginSlotSnapshot {
    composerCustomizations: readonly PluginComposerCustomizationSlot[];
    pendingInteractions: readonly PluginPendingInteractionSlot[];
    sidebarFooterItems: readonly PluginSidebarFooterItemSlot[];
@@ -2004,7 +2060,7 @@ index e7aaebde50..1a0e59c049 100644
    threadLists: readonly PluginThreadListSlot[];
    experimentalSidebarNavigations: readonly ExperimentalSidebarNavigationSlot[];
    threadHeaderActions: readonly PluginThreadHeaderActionSlot[];
-@@ -274,6 +279,7 @@ export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
+@@ -270,6 +275,7 @@ export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
    composerCustomizations: [],
    pendingInteractions: [],
    sidebarFooterItems: [],
@@ -2012,7 +2068,7 @@ index e7aaebde50..1a0e59c049 100644
    threadLists: [],
    experimentalSidebarNavigations: [],
    threadHeaderActions: [],
-@@ -325,6 +331,7 @@ const SLOT_KINDS: readonly SlotKind[] = [
+@@ -319,6 +325,7 @@ const SLOT_KINDS: readonly SlotKind[] = [
    "composerCustomizations",
    "pendingInteractions",
    "sidebarFooterItems",
@@ -2020,7 +2076,7 @@ index e7aaebde50..1a0e59c049 100644
    "threadLists",
    "experimentalSidebarNavigations",
    "threadHeaderActions",
-@@ -423,6 +430,7 @@ function flattenRegistrations(
+@@ -456,6 +463,7 @@ function flattenRegistrations(
      composerCustomizations: stamp(set.composerCustomizations),
      pendingInteractions: stamp(set.pendingInteractions),
      sidebarFooterItems: stamp<CollectedSidebarFooterItem>(sidebarFooterItems),
@@ -2029,18 +2085,18 @@ index e7aaebde50..1a0e59c049 100644
      experimentalSidebarNavigations: stamp(set.experimentalSidebarNavigations),
      threadHeaderActions: stamp(set.threadHeaderActions),
 diff --git a/apps/app/src/views/SettingsView.tsx b/apps/app/src/views/SettingsView.tsx
-index 66ad05b88f..7fc3deb477 100644
+index b6e78bbe93..9eae68fd58 100644
 --- a/apps/app/src/views/SettingsView.tsx
 +++ b/apps/app/src/views/SettingsView.tsx
-@@ -3,6 +3,7 @@ import { useOpenNewThread } from "@/hooks/useOpenNewThread";
- import { MobileAppSection } from "@/components/settings/MobileAppSection";
+@@ -4,6 +4,7 @@ import { MobileAppSection } from "@/components/settings/MobileAppSection";
+ import { DevicesSettingsSection } from "@/components/settings/DevicesSettingsSection";
  import { MachineEnvironmentSettings } from "@/components/settings/MachineEnvironmentSettings";
  import { MachineAccessSettings } from "@/components/settings/MachineAccessSettings";
 +import { P6rIdentitySettingsSection } from "@/components/settings/P6rIdentitySettingsSection";
  import { useMemo, useRef, useState, type ReactNode } from "react";
  import { Navigate, useLocation, matchPath } from "react-router-dom";
  import "@bb/shared-ui/icon-extended";
-@@ -1346,6 +1347,8 @@ export function SettingsView() {
+@@ -1363,6 +1364,8 @@ export function SettingsView() {
      );
    } else if (activeSection === "ai-services") {
      content = <AiServicesSettingsSection />;
@@ -2050,10 +2106,10 @@ index 66ad05b88f..7fc3deb477 100644
      content = (
        <AppearanceSettingsSection
 diff --git a/apps/app/src/views/thread-detail/ThreadDetailPromptArea.test.tsx b/apps/app/src/views/thread-detail/ThreadDetailPromptArea.test.tsx
-index c7b4d2346a..0eeaa4c31e 100644
+index 92f9282a99..e8b1ceb019 100644
 --- a/apps/app/src/views/thread-detail/ThreadDetailPromptArea.test.tsx
 +++ b/apps/app/src/views/thread-detail/ThreadDetailPromptArea.test.tsx
-@@ -1633,6 +1633,7 @@ describe("ThreadDetailPromptArea", () => {
+@@ -1566,6 +1566,7 @@ describe("ThreadDetailPromptArea", () => {
          "Failed to update queued message",
          {
            description: "Queued message changed",
@@ -2062,13 +2118,13 @@ index c7b4d2346a..0eeaa4c31e 100644
        ),
      );
 diff --git a/packages/shared-ui/package.json b/packages/shared-ui/package.json
-index 4bc45bb617..e9ce447979 100644
+index 6fe32edcb9..0e14529979 100644
 --- a/packages/shared-ui/package.json
 +++ b/packages/shared-ui/package.json
-@@ -598,6 +598,11 @@
-       "source": "./src/components/ui/settings-section.tsx",
-       "types": "./src/components/ui/settings-section.tsx",
-       "default": "./src/components/ui/settings-section.tsx"
+@@ -644,6 +644,11 @@
+       "source": "./src/components/ui/archive-icon.ts",
+       "types": "./src/components/ui/archive-icon.ts",
+       "default": "./src/components/ui/archive-icon.ts"
 +    },
 +    "./pkl-highlight": {
 +      "source": "./src/lib/pkl-highlight.ts",
@@ -2219,10 +2275,10 @@ index 0000000000..8be2aabfe7
 +  return { tokens, state };
 +}
 diff --git a/plugins/monaco-editor/lib/languages.ts b/plugins/monaco-editor/lib/languages.ts
-index ea84964503..3f7ecd743e 100644
+index 999c06469d..e2091c94c1 100644
 --- a/plugins/monaco-editor/lib/languages.ts
 +++ b/plugins/monaco-editor/lib/languages.ts
-@@ -20,6 +20,7 @@ const LANGUAGE_BY_EXTENSION: Record<string, string> = {
+@@ -22,6 +22,7 @@ const LANGUAGE_BY_EXTENSION: Record<string, string> = {
    yaml: "yaml",
    yml: "yaml",
    toml: "ini",

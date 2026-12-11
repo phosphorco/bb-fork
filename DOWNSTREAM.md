@@ -196,3 +196,39 @@ the current catalog. These historical labels are not current wire/queue IDs.
 The admission catalog likewise distinguishes protocol240 introduction from its
 continued selection under285. These reading clarifications do not change the
 locked runtime tree or artifacts.
+
+# Upstream refresh — December 11, 2026
+
+Base: upstream release 0.52.0, `d7a3c5d715` (465 commits beyond `9fc30ffb51`).
+Native SDK 0.6.255; fork SDK version `0.6.255+phosphor.d7a3c5d7.upgrade1`; host
+protocol 297. Result tree `9cc979cdb9a2092379368288279b0e798282b230`.
+
+## Decisions
+- Retired: the Electron 44.11.1 security pin (upstream ships 45.6.1), Modal
+  sandbox Tailnet networking (no deployment uses Modal), the downstream rule
+  rejecting empty queued content (upstream #9031 allows it).
+- Migrations: native 0173-0180 are intact; the two downstream bridge entries
+  move to journal positions 181/182 with unchanged tags, timestamps and hashes.
+  Downstream threads columns are staged and restored across native rebuilds
+  (0180 drops them otherwise). Receipt hashes are checked before writes. The
+  whole-database foreign key check runs only on transition starts.
+- Environment diagnostics: Cole kept the visible-values policy. Upstream's
+  `recordValue` carries it; the provider-env-values pruner is disabled; legacy
+  conversion drops only masked markers.
+- Authorship: upstream users (`createdByUserId`, `senderUserId`) coexist with
+  P6r authors; external contributions act for the owner user.
+- Fixes found during the merge: resume lost the prompted flag (stale config
+  write-back), Account Pool entries were rejected by a required
+  `experimental_secret`, receipts/compaction used unfiltered row positions,
+  and the participant lookup compiled new SQL per page size.
+
+## Qualification and deployment
+Two read-only perspectives reviews (`thr_mab7pkh6n2`, `thr_b2s5pfqsjs`) shaped
+the migration hardening and cutover. Typecheck 127/127, build 78/78 with Node
+26.14, server suite 5,013 passed plus package suites; known exceptions are
+recorded in the catalog. bb-next was cut over on 2026-12-11 by an independent
+executor (`~/.bb/handoffs/upgrade-052-20261211T205546Z`): first start 290 s
+(native migrations 20 s, downstream bridge and checks the rest), 182 -> 190
+receipts, retained counts unchanged, all remote daemons reconnected at 297.
+The deployed tree predates the transition-only foreign key check, which takes
+effect at the next restart.

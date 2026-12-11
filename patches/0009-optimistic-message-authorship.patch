@@ -1,8 +1,18 @@
-From 5aaefdc70d1fb48fbf1cf4b033e67c982ab82c67 Mon Sep 17 00:00:00 2001
+From 896813666e55ff87e7acef902cd3d6b651aa1410 Mon Sep 17 00:00:00 2001
 From: bb-machine <ubuntu@bb-machine>
 Date: Tue, 17 Nov 2026 08:24:10 +0100
 Subject: [PATCH] fix: show the current actor on optimistic messages
 
+---
+ .../current-message-author-owner.test.ts      | 119 ++++++++++++++++
+ .../current-message-author-owner.ts           |  55 ++++++++
+ .../thread-runtime-cache-owner.test.ts        | 124 ++++++++++++++++-
+ .../thread-runtime-cache-owner.ts             |  13 ++
+ .../thread-runtime-mutations.test.ts          | 128 +++++++++++++++++-
+ apps/app/src/hooks/useWebSocket.ts            |  14 ++
+ 6 files changed, 451 insertions(+), 2 deletions(-)
+ create mode 100644 apps/app/src/hooks/cache-owners/current-message-author-owner.test.ts
+ create mode 100644 apps/app/src/hooks/cache-owners/current-message-author-owner.ts
 
 diff --git a/apps/app/src/hooks/cache-owners/current-message-author-owner.test.ts b/apps/app/src/hooks/cache-owners/current-message-author-owner.test.ts
 new file mode 100644
@@ -330,7 +340,7 @@ index e6e3151e91..2ac716535c 100644
      const queryClient = createAppQueryClient({
        defaultOptions: { queries: { gcTime: Infinity, retry: false } },
 diff --git a/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts b/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts
-index b17691cf9f..193647a720 100644
+index 7a87b46515..8d56638b2c 100644
 --- a/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts
 +++ b/apps/app/src/hooks/cache-owners/thread-runtime-cache-owner.ts
 @@ -1,3 +1,4 @@
@@ -346,7 +356,7 @@ index b17691cf9f..193647a720 100644
    ResolvedThreadExecutionOptions,
    ThreadQueuedMessage,
    ThreadWithRuntime,
-@@ -212,6 +214,7 @@ interface BuildAcceptedPromptHistoryEntryArgs {
+@@ -214,6 +216,7 @@ interface BuildAcceptedPromptHistoryEntryArgs {
  }
  
  interface BuildOptimisticUserMessageRowParams {
@@ -354,7 +364,7 @@ index b17691cf9f..193647a720 100644
    createdAt: number;
    input: SendThreadMessageMutationRequest["input"];
    mode: SendThreadMessageMutationRequest["mode"];
-@@ -233,6 +236,7 @@ interface OptimisticTurnRequestKindArgs {
+@@ -235,6 +238,7 @@ interface OptimisticTurnRequestKindArgs {
  }
  
  interface SendThreadMessageAcceptedTurnTransaction {
@@ -362,7 +372,7 @@ index b17691cf9f..193647a720 100644
    kind: "accepted-turn";
    optimisticCreatedAt: number;
    optimisticRowId: string;
-@@ -240,6 +244,7 @@ interface SendThreadMessageAcceptedTurnTransaction {
+@@ -242,6 +246,7 @@ interface SendThreadMessageAcceptedTurnTransaction {
  }
  
  interface SendThreadMessageQueuedTransaction {
@@ -370,7 +380,7 @@ index b17691cf9f..193647a720 100644
    kind: "queued-message";
    optimisticCreatedAt: number;
    optimisticQueuedMessageId: string;
-@@ -610,6 +615,7 @@ function requestWillOptimisticallyQueue(
+@@ -618,6 +623,7 @@ function requestWillOptimisticallyQueue(
  }
  
  function buildOptimisticUserMessageRow({
@@ -378,7 +388,7 @@ index b17691cf9f..193647a720 100644
    createdAt,
    input,
    mode,
-@@ -655,6 +661,7 @@ function buildOptimisticUserMessageRow({
+@@ -663,6 +669,7 @@ function buildOptimisticUserMessageRow({
      senderThreadId: null,
      systemMessageKind: "unlabeled",
      systemMessageSubject: null,
@@ -386,7 +396,7 @@ index b17691cf9f..193647a720 100644
      turnRequest: {
        isGrouped: false,
        kind: optimisticTurnRequestKind({ mode, threadStatus }),
-@@ -831,6 +838,7 @@ export async function beginSendThreadMessageTransaction({
+@@ -839,6 +846,7 @@ export async function beginSendThreadMessageTransaction({
    queryClient,
    request,
  }: SendThreadMessageTransactionArgs): Promise<SendThreadMessageTransaction> {
@@ -394,7 +404,7 @@ index b17691cf9f..193647a720 100644
    await Promise.all([
      cancelOptimisticQueries(queryClient, {
        queryKey: threadQueryKey(request.id),
-@@ -856,6 +864,7 @@ export async function beginSendThreadMessageTransaction({
+@@ -864,6 +872,7 @@ export async function beginSendThreadMessageTransaction({
      });
      return {
        kind: "queued-message",
@@ -402,7 +412,7 @@ index b17691cf9f..193647a720 100644
        previousThreadStatus: previousThread?.status ?? null,
        ...transaction,
      };
-@@ -870,6 +879,7 @@ export async function beginSendThreadMessageTransaction({
+@@ -878,6 +887,7 @@ export async function beginSendThreadMessageTransaction({
    });
  
    const optimisticRow = buildOptimisticUserMessageRow({
@@ -410,7 +420,7 @@ index b17691cf9f..193647a720 100644
      createdAt: optimisticCreatedAt,
      input: request.input,
      mode: request.mode,
-@@ -880,6 +890,7 @@ export async function beginSendThreadMessageTransaction({
+@@ -888,6 +898,7 @@ export async function beginSendThreadMessageTransaction({
  
    return {
      kind: "accepted-turn",
@@ -418,7 +428,7 @@ index b17691cf9f..193647a720 100644
      optimisticCreatedAt,
      optimisticRowId: optimisticRow.id,
      prediction,
-@@ -967,6 +978,7 @@ export function applySendThreadMessageSuccess({
+@@ -975,6 +986,7 @@ export function applySendThreadMessageSuccess({
          messageSequence: result.messageSequence,
          queryClient,
          row: buildOptimisticUserMessageRow({
@@ -426,7 +436,7 @@ index b17691cf9f..193647a720 100644
            createdAt: optimisticCreatedAt,
            input: request.input,
            mode: request.mode,
-@@ -1168,6 +1180,7 @@ export async function beginSendQueuedMessageTransaction({
+@@ -1176,6 +1188,7 @@ export async function beginSendQueuedMessageTransaction({
      };
    }
    const optimisticRow = buildOptimisticUserMessageRow({
@@ -435,22 +445,21 @@ index b17691cf9f..193647a720 100644
      input: queuedMessage.content,
      mode: request.mode,
 diff --git a/apps/app/src/hooks/mutations/thread-runtime-mutations.test.ts b/apps/app/src/hooks/mutations/thread-runtime-mutations.test.ts
-index 67d1e8cded..23c7f7ed05 100644
+index 54d3ea6ec3..1b087a0d72 100644
 --- a/apps/app/src/hooks/mutations/thread-runtime-mutations.test.ts
 +++ b/apps/app/src/hooks/mutations/thread-runtime-mutations.test.ts
-@@ -1,7 +1,10 @@
+@@ -1,6 +1,9 @@
  import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 -import type { ThreadQueuedMessage } from "@bb/domain";
 +import type { P6rMessageAuthor, ThreadQueuedMessage } from "@bb/domain";
 +import { currentMessageAuthorQueryKey } from "../cache-owners/current-message-author-owner";
 +import { applyThreadTimelineSignal } from "../cache-owners/thread-timeline-push-owner";
  import type {
-   ExistingThreadExecutionInputSources,
 +  SendMessageResponse,
    ThreadResponse,
    ThreadTimelineResponse,
  } from "@bb/server-contract";
-@@ -165,6 +168,129 @@ afterEach(() => {
+@@ -157,6 +160,129 @@ afterEach(() => {
  });
  
  describe("thread runtime mutations", () => {
