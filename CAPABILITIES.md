@@ -5,7 +5,7 @@
 This is the selected source delta: **8 capabilities / 9 patches**. It is not a deployment or live-test receipt.
 
 - Reviewed upstream: `d7a3c5d715c00f32decdbaf309e9b74e1ae89de7`
-- Reviewed result tree: `13030c3b39c278ce2d1bce1a2a27546c32700fed`
+- Reviewed result tree: `9cc979cdb9a2092379368288279b0e798282b230`
 
 The checker enforces explicit source coverage and review freshness. Each capability digest binds its primary patches and all selected patches touching the same source files, requiring shared-source dependency review. Human review establishes whether explanations and state/API identities are semantically complete. Historical notes remain in [DOWNSTREAM.md](DOWNSTREAM.md).
 
@@ -209,7 +209,7 @@ Remove bridge logic only when no supported retained database has its exact histo
 
 - [0001-retained-state-and-migrations.patch](patches/0001-retained-state-and-migrations.patch)
 
-Reviewed source digest: `4d19c7dcb35480027f0f0f7a9b3ebdc8b52a1d51d3265b88514c1f8801e7974a`
+Reviewed source digest: `e36cdc5343dd756187000024763ad7eff8210251753997257412812fae896cf7`
 
 </details>
 
@@ -421,7 +421,7 @@ Retire custom authorship plumbing when upstream exposes equivalent provenance an
 - [0002-trusted-authorship-and-dispatch.patch](patches/0002-trusted-authorship-and-dispatch.patch)
 - [0009-optimistic-message-authorship.patch](patches/0009-optimistic-message-authorship.patch)
 
-Reviewed source digest: `7a84c52ea1c37a09727e77a6c04045252ce3200e5e9839733acb2cfbbc2397c1`
+Reviewed source digest: `983427d91006e5538b5fd02e339a81a763418abc83ab81a22f610a4531f4a5f3`
 
 </details>
 
@@ -650,7 +650,7 @@ Retire individual seams as equivalent native SDK contracts become available.
 
 - [0003-shared-plugin-contracts.patch](patches/0003-shared-plugin-contracts.patch)
 
-Reviewed source digest: `4781ac1788867041f6678fe94bf9d1052872f6897222482afbea13edb0fd7865`
+Reviewed source digest: `9dabde832fffdbcdb799f5f7e513c51a7fbede4f414b0b582f5ebb1b1d48f745`
 
 </details>
 
@@ -988,7 +988,7 @@ Retire relay patches only when native provider configuration enforces the same d
 
 - [0004-inference-relay-and-provider-evidence.patch](patches/0004-inference-relay-and-provider-evidence.patch)
 
-Reviewed source digest: `c48f2aa17a84c889760ac359be022d647d47f87073d6f70efc241e7de7502aa1`
+Reviewed source digest: `a3176d5a92234590d4616158da80b5ca12c6dfe5225229074b1d2ea23397a7e3`
 
 </details>
 
@@ -1132,7 +1132,7 @@ Retire individual UI seams when native SDK surfaces supply the same information.
 
 - [0005-team-navigation-and-diagnostics.patch](patches/0005-team-navigation-and-diagnostics.patch)
 
-Reviewed source digest: `b6eef38106988c0ca9554146b98998b86ef74f84867605999f5f7c6f0e8bfcc4`
+Reviewed source digest: `8641e8a7dec8fb8510447c29a4419218b664aa0d9f17a24e5907ea12a1a9688d`
 
 </details>
 
@@ -1334,7 +1334,7 @@ Retire the compression option correction when upstream supplies equivalent small
 
 - [0006-service-lifecycle-and-transport.patch](patches/0006-service-lifecycle-and-transport.patch)
 
-Reviewed source digest: `f9df9407da4d2bb60b54ab460145691f3973a8f24d2f291b92c6ba960f93065e`
+Reviewed source digest: `ba9140bf1a30e0eb777fad140cff66eed83c6de46750d70f7a4baf2f4452e6b6`
 
 </details>
 
@@ -1613,7 +1613,7 @@ These identify relevant checks; listing them does not assert that they passed fo
 
 - Build and controlled tests do not substitute for deployed workflow verification.
 - Historical qualification counts predate upstream9fc30ffb. Current exact-cohort checks are recorded in DOWNSTREAM.md and delivery evidence; clean replay alone is not behavioral or installed-state proof.
-- Native SQL ownership guard remains red for107 retained occurrences across server.ts(3), participant-projection.ts(11), sidecar-migrate.ts(1), sidecar-schema.ts(1), sidecar-store.ts(88) and thread-facet-query.ts(3). Exact native instrument SHA256600133bc6f3f1634bde2c4189f9206399cb07775c8acdc16556b9ac279b7fa20 reports336 on old selected tree31bd31c6872bed7229844b02b14ac1da58e8ac9b. All107 target call/import/property expressions match old expressions by source path and token sequence/multiplicity, ignoring only trivia/optional trailing commas. No new outside-owner SQL query, guard exception or weakened expectation is installed; the new original-request lookup is DB-owned and query-cost-qualified.
+- Native SQL ownership guard remains red for 104 retained occurrences, all in retained P6R modules (the Tailnet ingress gate now uses upstream host lookups): participant-projection.ts(11), sidecar-migrate.ts(1), sidecar-schema.ts(1), sidecar-store.ts(88) and thread-facet-query.ts(3). Exact native instrument SHA256600133bc6f3f1634bde2c4189f9206399cb07775c8acdc16556b9ac279b7fa20 reports336 on old selected tree31bd31c6872bed7229844b02b14ac1da58e8ac9b. All107 target call/import/property expressions match old expressions by source path and token sequence/multiplicity, ignoring only trivia/optional trailing commas. No new outside-owner SQL query, guard exception or weakened expectation is installed; the new original-request lookup is DB-owned and query-cost-qualified.
 
 ### Retirement condition
 
@@ -1623,7 +1623,7 @@ Reevaluate every integration adjustment on the next upstream upgrade rather than
 
 - [0007-integration-and-verification.patch](patches/0007-integration-and-verification.patch)
 
-Reviewed source digest: `4853f07a59b78cd31b727f1b4c75d0fe7693e3d5d559da82ec637f62bb369d08`
+Reviewed source digest: `852071cc22dd657842436f8f276a9b386d0a21ce7b3bd9f607f62725351819ab`
 
 </details>
 
@@ -1665,6 +1665,6 @@ Retire this wording patch when native guide configuration supports the same text
 
 - [0008-prompt-wording.patch](patches/0008-prompt-wording.patch)
 
-Reviewed source digest: `70cf242e40ed0705d1b23ce31b699e15194033bb8f78c5becaffd715886a42be`
+Reviewed source digest: `d86fde533cfb278d81f83b33d18acb2ed2b2483a962e49ea13ba69dfd3c6d642`
 
 </details>

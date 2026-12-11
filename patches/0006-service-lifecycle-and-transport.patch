@@ -1,4 +1,4 @@
-From 3c45f10513431146443b945357ed0548545f0d0a Mon Sep 17 00:00:00 2001
+From 230023f13cf12dd0f1a36bdb0668c9b3ad1b2290 Mon Sep 17 00:00:00 2001
 From: Cole Lawrence <cole@colelawrence.com>
 Date: Fri, 13 Nov 2026 20:23:59 -0300
 Subject: [PATCH] Service lifecycle and transport
@@ -12,7 +12,7 @@ Subject: [PATCH] Service lifecycle and transport
  apps/server/src/routes/plugins.ts             |   8 +-
  apps/server/src/routes/projects.ts            |  24 +-
  apps/server/src/routes/system.ts              |  14 +-
- apps/server/src/server.ts                     | 163 +++++++++-
+ apps/server/src/server.ts                     | 154 ++++++++-
  .../hosts/host-environment-sync.test.ts       |   8 +-
  .../services/hosts/host-environment.test.ts   |  13 +-
  .../services/machines/environment-settings.ts |  44 ++-
@@ -52,7 +52,7 @@ Subject: [PATCH] Service lifecycle and transport
  plugins/browser-automation/runtime.test.ts    |  41 +++
  plugins/browser-automation/runtime.ts         |   1 -
  .../skills/browser-automation/SKILL.md        |   4 +-
- 48 files changed, 2418 insertions(+), 256 deletions(-)
+ 48 files changed, 2409 insertions(+), 256 deletions(-)
  create mode 100644 apps/server/src/services/plugins/plugin-p6r-dispatch.ts
  create mode 100644 apps/server/src/services/plugins/plugin-p6r-http.ts
  create mode 100644 apps/server/src/services/providers/required-external-model-catalog.ts
@@ -387,20 +387,19 @@ index c7ab7a1653..16439714aa 100644
  
    get(routes.quitStatus, (context) => {
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
-index 33c6cac144..73c5f912ae 100644
+index 33c6cac144..2d5cbbb50a 100644
 --- a/apps/server/src/server.ts
 +++ b/apps/server/src/server.ts
-@@ -26,6 +26,9 @@ import {
+@@ -26,6 +26,8 @@ import {
    INSTALL_MACHINE_SCRIPT_PATH,
    INSTALL_MACHINE_WINDOWS_SCRIPT_PATH,
  } from "./install-machine-asset.js";
 +import { installP6rNativeRequestRoutes } from "./services/p6r/native-request.js";
-+import { and, eq, isNull } from "drizzle-orm";
-+import { hosts as hostsTable } from "@bb/db";
++import { getNonDestroyedHost, hostIdForConnectMachine } from "@bb/db";
  import { createNodeWebSocket } from "@hono/node-ws";
  import {
    declineSameMachineWebSocketCompression,
-@@ -33,9 +36,11 @@ import {
+@@ -33,9 +35,11 @@ import {
  } from "./ws/compression.js";
  import { createHash, randomUUID } from "node:crypto";
  import { readFile, stat } from "node:fs/promises";
@@ -412,7 +411,7 @@ index 33c6cac144..73c5f912ae 100644
  import {
    APP_SHELL_ACCESS_ELEMENT_ID,
    APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
-@@ -118,6 +123,13 @@ import {
+@@ -118,6 +122,13 @@ import {
  } from "./request-access.js";
  import { registerAccessRoutes } from "./routes/access.js";
  import { trackCredentialSocket } from "./ws/credential-sockets.js";
@@ -426,7 +425,7 @@ index 33c6cac144..73c5f912ae 100644
  import { runEventLoopWork } from "./services/system/event-loop-work.js";
  import { runWithTelemetryRequest } from "./services/system/telemetry.js";
  import {
-@@ -194,6 +206,21 @@ type CloseWebSockets = () => Promise<void>;
+@@ -194,6 +205,21 @@ type CloseWebSockets = () => Promise<void>;
  type NodeWebSocketServer = ReturnType<typeof createNodeWebSocket>["wss"];
  type WebSocketCloseError = Error | undefined;
  
@@ -448,7 +447,7 @@ index 33c6cac144..73c5f912ae 100644
  interface ServerApp {
    app: Hono;
    closeWebSockets: CloseWebSockets;
-@@ -565,21 +592,24 @@ export function createApp(
+@@ -565,21 +591,24 @@ export function createApp(
      }
      return runEventLoopWork(`${context.req.method} ${path}`, next);
    });
@@ -488,7 +487,7 @@ index 33c6cac144..73c5f912ae 100644
    );
    const compressResponse = compress();
    const compressApiJson = apiJsonCompression();
-@@ -836,7 +866,100 @@ export function createApp(
+@@ -836,7 +865,92 @@ export function createApp(
      }
      return next();
    });
@@ -521,20 +520,12 @@ index 33c6cac144..73c5f912ae 100644
 +        access?.kind === "machine" && access.via === "connect"
 +          ? access.connectMachineId
 +          : null;
-+      const matchedHosts =
++      const matchedHostId =
 +        gateMachineId === null
-+          ? []
-+          : deps.db
-+              .select({ id: hostsTable.id, name: hostsTable.name })
-+              .from(hostsTable)
-+              .where(
-+                and(
-+                  eq(hostsTable.connectMachineId, gateMachineId),
-+                  isNull(hostsTable.destroyedAt),
-+                ),
-+              )
-+              .all();
-+      const matchedHost = matchedHosts.length === 1 ? matchedHosts[0] : null;
++          ? null
++          : hostIdForConnectMachine(deps.db, gateMachineId);
++      const matchedHost =
++        matchedHostId === null ? null : getNonDestroyedHost(deps.db, matchedHostId);
 +      return {
 +        authenticatedPeer: trustedIngress.authenticatedPeer,
 +        ...(matchedHost === null
@@ -590,7 +581,7 @@ index 33c6cac144..73c5f912ae 100644
      machineEnrollments: getMachineEnrollmentService(deps),
      db: deps.db,
      hub: deps.hub,
-@@ -876,6 +999,9 @@ export function createApp(
+@@ -876,6 +990,9 @@ export function createApp(
            });
        },
      },
@@ -600,7 +591,7 @@ index 33c6cac144..73c5f912ae 100644
      pluginHostArtifacts: deps.pluginHostArtifacts,
      aiServices: deps.aiServices,
      ensureSharedPortTunnel: (hostId) =>
-@@ -1005,6 +1131,11 @@ export function createApp(
+@@ -1005,6 +1122,11 @@ export function createApp(
      notifyCatalogChanged: () => deps.hub.notifySystem(["plugins-changed"]),
      warn: (message) => deps.logger.warn(message),
    });
