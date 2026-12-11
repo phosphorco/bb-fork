@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedUpstream": "9fc30ffb5112f00391a135bcede4328c57596c76",
-  "reviewedResultTree": "703cbf858532a046c86ac11675e644b1d06f7194",
+  "reviewedUpstream": "d7a3c5d715c00f32decdbaf309e9b74e1ae89de7",
+  "reviewedResultTree": "d24cde80fe35e590af9ee68e6458f5dd6e73f00c",
   "capabilities": [
     {
       "id": "retained-state-and-migrations",
@@ -9,7 +9,9 @@
       "motivation": "Existing team history must survive an upstream upgrade without discarding applied receipts or silently skipping newer native schema changes.",
       "behavior": [
         "Existing team history must survive an upstream upgrade without discarding applied receipts or silently skipping newer native schema changes.",
-        "On upstream 9fc30ffb51 native entries 0000\u20130172 remain intact. Downstream journal positions 173/174 retain the exact tags, timestamps and SQL hashes from former positions 160/161; journal indexes are not installed receipt identities."
+        "On upstream 0.52.0 (d7a3c5d715) native entries 0000\u20130180 remain intact. Downstream bridge entries 0145_identity_context_bridge and 0146_environment_secret_classification sit at journal positions 181/182 with their exact tags, timestamps and SQL hashes; journal indexes are not installed receipt identities.",
+        "Downstream threads columns (execution_revision and the retained message_acceptance_sequence/last_visible_human_* history columns) are staged by value in bb_p6r_migration_thread_columns before pending native migrations and restored afterwards, so native table rebuilds such as 0180 cannot drop them; a stage left by an interrupted start is restored on the next start.",
+        "Installed receipt hashes are validated before any write; migration refuses to start inside a transaction and confirms foreign keys are off before rebuilds. The whole-database foreign_key_check runs only on schema-transition starts. Each startup migration phase is logged with its duration."
       ],
       "owners": [
         "Native database migration owns schema transitions; the P6R sidecar owns retained team identity evidence."
@@ -17,7 +19,7 @@
       "patches": [
         "0001-retained-state-and-migrations.patch"
       ],
-      "sourceDigest": "d1d717d8f1761372b25e9497676497ba99e26e0fa95df0f0250fae13f96479e2",
+      "sourceDigest": "89e4e86a1b4b1f45402012e3bc38506f2c8a4d7beaa5ae5ffd82a2a9d284fb93",
       "surfaces": [
         {
           "kind": "database",
@@ -188,7 +190,8 @@
         {
           "kind": "verification",
           "paths": [
-            "apps/server/test/services/p6r/sidecar-built-artifact.test.ts"
+            "apps/server/test/services/p6r/sidecar-built-artifact.test.ts",
+            "packages/db/test/downstream-thread-columns-migration.test.ts"
           ],
           "summary": "Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.",
           "why": "Protect the accepted behavior and its failure cases across source refreshes. DB facet owner generations/relations and execution overrides are durable state."
@@ -262,8 +265,8 @@
         {
           "kind": "generated",
           "paths": [
-            "packages/db/drizzle/meta/0173_snapshot.json",
-            "packages/db/drizzle/meta/0174_snapshot.json"
+            "packages/db/drizzle/meta/0181_snapshot.json",
+            "packages/db/drizzle/meta/0182_snapshot.json"
           ],
           "summary": "Snapshots0173/0174 retain an unbroken native0172 lineage, adding the unchanged identity/facet, execution-revision and queued-author schema first, then explicit environment-secret classification. All native snapshots remain untouched.",
           "why": "Existing team history must survive an upstream upgrade without discarding applied receipts or silently skipping newer native schema changes."
@@ -552,7 +555,8 @@
         }
       ],
       "verification": [
-        "Migration tests cover fresh, supported historical and repeat-start cohorts, plus refusal of unsupported installed ledgers before writes."
+        "Migration tests cover fresh, supported historical and repeat-start cohorts, plus refusal of unsupported installed ledgers before writes.",
+        "A populated pre-0.52 fixture fails without column staging and passes with it, including repeat start, interrupted-start recovery, wrong-hash refusal and transition-only foreign key checking. bb-next upgraded with 182 -> 190 receipts and unchanged retained counts (54 nonzero execution revisions, 753 acceptance sequences, 62 human originals)."
       ],
       "retirement": "Remove bridge logic only when no supported retained database has its exact historical receipts.",
       "limitations": [
@@ -579,7 +583,7 @@
         "0002-trusted-authorship-and-dispatch.patch",
         "0009-optimistic-message-authorship.patch"
       ],
-      "sourceDigest": "d59542b55c056178b032e6a5cbdc93621fdb635547d03a1785e8098a20d2ba73",
+      "sourceDigest": "74f4c352c3bf982720686a8b161c19b0cab93c55d660bf9b2e77799e8f774511",
       "surfaces": [
         {
           "kind": "runtime",
@@ -1073,7 +1077,7 @@
       "motivation": "Team plugins need explicit identity, facets and execution contracts without reviving retired prompt rendering or admission APIs.",
       "behavior": [
         "Team plugins need explicit identity, facets and execution contracts without reviving retired prompt rendering or admission APIs.",
-        "The fork SDK package version is 0.6.207+phosphor.9fc30ffb.upgrade1: native 0.6.207 compatibility with build metadata naming the selected upstream cohort for the published fork SDK artifact.",
+        "The fork SDK package version is 0.6.255+phosphor.d7a3c5d7.upgrade1: native 0.6.255 compatibility with build metadata naming the selected upstream cohort for the published fork SDK artifact.",
         "Native SDK required list pagination, public Info/rail/outline slots, provider skill reconfiguration and host protocol285 are retained alongside the downstream identity, facet and execution contracts."
       ],
       "owners": [
@@ -1082,7 +1086,7 @@
       "patches": [
         "0003-shared-plugin-contracts.patch"
       ],
-      "sourceDigest": "3d64a289a20092e2aafd713400ee67230701f235be63abdaedba0de3240ec2e5",
+      "sourceDigest": "8c95ca6171a17ba2846059d3570864b86aa36e90cc7c37eb2ee9934ce58694e4",
       "surfaces": [
         {
           "kind": "api",
@@ -1216,14 +1220,6 @@
           ],
           "summary": "Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.",
           "why": "Protect the accepted behavior and its failure cases across source refreshes. Account Pooler required-external-pool owns relay/token/env contribution; server provider-model catalog owns authenticated facts."
-        },
-        {
-          "kind": "verification",
-          "paths": [
-            "packages/domain/test/thread.test.ts"
-          ],
-          "summary": "Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.",
-          "why": "Protect the accepted behavior and its failure cases across source refreshes. Server P6R provider-admission/provider-registry resolve actors; invocation-registry owns request/generation lifetimes."
         },
         {
           "kind": "api",
@@ -1607,7 +1603,8 @@
       ],
       "retirement": "Retire individual seams as equivalent native SDK contracts become available.",
       "limitations": [
-        "Build and controlled tests do not substitute for deployed workflow verification."
+        "Build and controlled tests do not substitute for deployed workflow verification.",
+        "experimental_facets has no remaining plugin caller (Thread Progress is retired); remove the plugin-facing member in a follow-up while keeping the core participant tables."
       ]
     },
     {
@@ -1617,7 +1614,8 @@
       "behavior": [
         "Company inference must continue through the configured relay and retain exact provider response identities for attribution.",
         "Codex app-server, health, installation and usage probes use the native provider CLI environment builder. The downstream Codex launch allow-list is retired: bridge workers start without inherited BB_* names, and the required Account Pool contribution sets BB_ACCOUNT_POOL_EXTERNAL_REQUIRED=1 and blanks the central URL/token. Required mode still refuses a launch without the hop route and selects env_key authentication; usage probes stay suppressed in required mode.",
-        "The native running-turn approval-preservation and skill reconfiguration implementations remain authoritative. Per-thread storage write grants remain narrowed by upstream; explicit environment credential classification and required relay routing are retained."
+        "The native running-turn approval-preservation and skill reconfiguration implementations remain authoritative. Per-thread storage write grants remain narrowed by upstream; explicit environment credential classification and required relay routing are retained.",
+        "On 0.52, upstream records provider.env-resolved values only with recordValue. Downstream keeps non-secret values visible: secret classification decides visibility, plugin experimental_secret is optional (an entry with neither classification is treated as secret), machine/project/Git entries set recordValue from their classification, host shell values stay recorded, the provider-env-values history pruner completes without rewriting events, and legacy conversion drops only masked markers. Secret values are omitted rather than written as a masked marker."
       ],
       "owners": [
         "Provider launch/configuration owns the relay; provider adapters retain response evidence without changing routing."
@@ -1625,12 +1623,14 @@
       "patches": [
         "0004-inference-relay-and-provider-evidence.patch"
       ],
-      "sourceDigest": "682411acd88084513ad4ba49c68c5093e0f93bd80f0b507d231acf4d8f07ac1c",
+      "sourceDigest": "bb5c5ff16f398c67f4d843a65909d4bab14285633c7cdcf17627669af5e78b73",
       "surfaces": [
         {
           "kind": "verification",
           "paths": [
-            "apps/host-daemon/src/app.test.ts"
+            "apps/host-daemon/src/app.test.ts",
+            "packages/db/test/data/provider-env-value-pruning.test.ts",
+            "packages/domain/test/legacy-thread-events.test.ts"
           ],
           "summary": "Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.",
           "why": "Protect the accepted behavior and its failure cases across source refreshes. Machine environment storage/settings and host sync own explicit classification."
@@ -1638,7 +1638,8 @@
         {
           "kind": "runtime",
           "paths": [
-            "apps/host-daemon/src/app.ts"
+            "apps/host-daemon/src/app.ts",
+            "apps/server/src/services/threads/thread-runtime-config.ts"
           ],
           "summary": "Host execution and server/daemon transport. Core machine/project entries and plugin environment contributions carry explicit authentication-secret classification with the chosen value, provenance and reason. Ordinary environment values remain visible.",
           "why": "Machine environment storage/settings and host sync own explicit classification. Plugin contribution resolver and host/runtime command preparation carry winning value plus provenance. Domain diagnostic projection owns masking at shared readers; raw retained source records are not rewritten."
@@ -2369,6 +2370,31 @@
           ],
           "summary": "Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.",
           "why": "Contributed env entries carry explicit secret classification. Recorded scenario cells carry classified contributed env entries through the runtime."
+        },
+        {
+          "kind": "database",
+          "paths": [
+            "packages/db/src/data/thread-pruning.ts"
+          ],
+          "summary": "Keeps the native provider-env-values thread pruning policy registered but completes it without rewriting stored provider.env-resolved events.",
+          "why": "Upstream 0.52 strips every recorded value from retained environment events; Phosphor keeps non-secret diagnostic values visible and never recorded credential values.",
+          "symbols": [
+            "provider-env-values",
+            "PROVIDER_ENV_VALUE_PRUNING_DISABLED"
+          ]
+        },
+        {
+          "kind": "api",
+          "paths": [
+            "packages/domain/src/legacy-thread-events.ts"
+          ],
+          "summary": "Legacy provider.env-resolved reads keep ordinary recorded values and drop only legacy masked markers.",
+          "why": "Upstream 0.52 strips every value from legacy environment events on read; Phosphor keeps non-secret diagnostic values visible.",
+          "symbols": [
+            "convertLegacyStoredThreadEvent",
+            "provider.env-resolved"
+          ],
+          "visibility": "internal"
         }
       ],
       "verification": [
@@ -2395,7 +2421,7 @@
       "patches": [
         "0005-team-navigation-and-diagnostics.patch"
       ],
-      "sourceDigest": "13c9062478abca6a89f087ccb92cd08d75dbfc94bbc2c7b3416e1f530626d2ff",
+      "sourceDigest": "3661978525fcc48e3b11666506c827a683bc9668c23f37ea45f40a28fdc02b92",
       "surfaces": [
         {
           "kind": "verification",
@@ -2408,7 +2434,8 @@
         {
           "kind": "runtime",
           "paths": [
-            "apps/app/src/components/settings/MachineEnvironmentImportDialog.tsx"
+            "apps/app/src/components/settings/MachineEnvironmentImportDialog.tsx",
+            "apps/app/src/components/settings/SettingsPage.tsx"
           ],
           "summary": "Native client presentation and cache lifecycle. Core machine/project entries and plugin environment contributions carry explicit authentication-secret classification with the chosen value, provenance and reason. Ordinary environment values remain visible.",
           "why": "Machine environment storage/settings and host sync own explicit classification. Plugin contribution resolver and host/runtime command preparation carry winning value plus provenance. Domain diagnostic projection owns masking at shared readers; raw retained source records are not rewritten."
@@ -2695,7 +2722,8 @@
         "Ordinary realtime negotiates server_no_context_takeover so the existing native 1024-byte threshold bypasses asynchronous compression for small updates while retaining compression for larger frames.",
         "For idle/pending live threads, the existing idle queue sweep reconciles persisted interaction/provisioning waits against current native state before ordinary automatic dispatch; stale wake evidence cannot strand accepted work. Manual-stop and dispatch guards remain authoritative.",
         "Native persisted thread-lifecycle restart recovery runs once before ingress; other startup recovery remains detached after transactional listener binding. The removed native connect-next tunnel ingress no longer participates in shutdown.",
-        "Native #8200 already detaches machine-provider recovery. The residual preserves the once-before-ingress thread-lifecycle barrier and listener-bound detached recovery, dedicated Tailnet identity ingress, and serverNoContextTakeover small-frame threshold semantics."
+        "Native #8200 already detaches machine-provider recovery. The residual preserves the once-before-ingress thread-lifecycle barrier and listener-bound detached recovery, dedicated Tailnet identity ingress, and serverNoContextTakeover small-frame threshold semantics.",
+        "On 0.52 the launcher waits up to 600 s for server health so a long first migration on a large retained database is not killed and retried. The downstream Electron security pin is retired: upstream ships Electron 45.6.1."
       ],
       "owners": [
         "Native WebSocket delivery owns compression and buffering; its options disable server context takeover to activate the existing size threshold. The launcher owns readiness deadlines. Downstream isolates failed sockets and guards heartbeat replies."
@@ -2703,20 +2731,13 @@
       "patches": [
         "0006-service-lifecycle-and-transport.patch"
       ],
-      "sourceDigest": "d1d717d8f1761372b25e9497676497ba99e26e0fa95df0f0250fae13f96479e2",
+      "sourceDigest": "34fd4022ca708ea17ace871798af692459489e78de948709d9f9a023d404b611",
       "surfaces": [
-        {
-          "kind": "dependency",
-          "paths": [
-            "apps/desktop/package.json"
-          ],
-          "summary": "Dependency and package/export metadata needed by this capability.",
-          "why": "Bind consumers and native/runtime prerequisites to the selected implementation rather than an unrelated ambient version."
-        },
         {
           "kind": "runtime",
           "paths": [
-            "apps/desktop/scripts/packaged-app-launch.mjs"
+            "apps/desktop/scripts/packaged-app-launch.mjs",
+            "apps/server/src/services/plugins/thread-tool-call.ts"
           ],
           "summary": "Desktop process and browser lifecycle. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.",
           "why": "Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites."
@@ -3101,6 +3122,19 @@
           ],
           "summary": "Reconcile missed interaction/workspace wakes within the existing idle queue recovery owner. Clear only resolved interaction waits or completed startup with a ready environment, then use unchanged automatic dispatch.",
           "why": "A durable wait can outlive its one-shot event. Native queue transitions restore ordinary manual-stop semantics; plugins cannot safely replace this with Send now. No new timer, SDK/API, routing or retry policy."
+        },
+        {
+          "kind": "api",
+          "paths": [
+            "packages/plugin-sdk/src/backend-contract.ts"
+          ],
+          "visibility": "public",
+          "symbols": [
+            "ExperimentalPluginProviderEnvEntry.experimental_secret",
+            "experimental_user"
+          ],
+          "summary": "Provider environment entries may omit experimental_secret; an entry with neither experimental_secret nor recordValue is treated as secret. Plugin RPC handlers receive the upstream experimental_user.",
+          "why": "Upstream-only plugins such as Account Pooler classify through recordValue; requiring the downstream field would reject their contributions at runtime."
         }
       ],
       "verification": [
@@ -3119,7 +3153,8 @@
       "behavior": [
         "The selected native server, CLI, daemon and SDK must build as one cohort and retain native sandbox and dependency policy.",
         "Upstream owns generated SDK API indexes and the declaration-derived documentation check; downstream tests use the testing-only event reader and the native thread-status helper.",
-        "Startup regression coverage requires an unsupported future __drizzle_migrations receipt to throw before initDb returns, preserving the complete persistent schema and rows instead of merely logging a warning."
+        "Startup regression coverage requires an unsupported future __drizzle_migrations receipt to throw before initDb returns, preserving the complete persistent schema and rows instead of merely logging a warning.",
+        "Modal sandbox Tailnet networking is retired: no deployment uses Modal sandboxes. Downstream fixtures follow upstream 0.52's required request context, user ids, recordValue and steer fields."
       ],
       "owners": [
         "Workspace build owns artifacts and dependency locks; test fixtures follow current native contracts."
@@ -3127,7 +3162,7 @@
       "patches": [
         "0007-integration-and-verification.patch"
       ],
-      "sourceDigest": "7058e0a8bc8650d036d42688371b97f7983a3ad498979847d0211e29d8077c3e",
+      "sourceDigest": "c8f22bba79c306e2b0bb9eb3b940d0df40824d55ae821a11eeb0dc64164b7cab",
       "surfaces": [
         {
           "kind": "runtime",
@@ -3140,7 +3175,8 @@
         {
           "kind": "verification",
           "paths": [
-            "apps/cli/src/__tests__/command-output/machine-environment.test.ts"
+            "apps/cli/src/__tests__/command-output/machine-environment.test.ts",
+            "apps/server/test/threads/turn-failed-retry.test.ts"
           ],
           "summary": "Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.",
           "why": "Protect the accepted behavior and its failure cases across source refreshes. Machine environment storage/settings and host sync own explicit classification."
@@ -3580,94 +3616,6 @@
         {
           "kind": "runtime",
           "paths": [
-            "plugins/environment-modal-sandbox/Dockerfile"
-          ],
-          "summary": "Native environment-modal-sandbox plugin. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.",
-          "why": "Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites."
-        },
-        {
-          "kind": "runtime",
-          "paths": [
-            "plugins/environment-modal-sandbox/README.md"
-          ],
-          "summary": "Guides and references describe the capability and its consumer/maintenance obligations.",
-          "why": "Make the owning contract and recovery/retirement requirements discoverable without treating historical receipts as current runtime proof."
-        },
-        {
-          "kind": "verification",
-          "paths": [
-            "plugins/environment-modal-sandbox/configuration.test.ts"
-          ],
-          "summary": "Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.",
-          "why": "Protect the accepted behavior and its failure cases across source refreshes. Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config."
-        },
-        {
-          "kind": "runtime",
-          "paths": [
-            "plugins/environment-modal-sandbox/configuration.ts"
-          ],
-          "summary": "Native environment-modal-sandbox plugin. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.",
-          "why": "Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites."
-        },
-        {
-          "kind": "runtime",
-          "paths": [
-            "plugins/environment-modal-sandbox/debug-sandbox.ts"
-          ],
-          "summary": "Native environment-modal-sandbox plugin. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.",
-          "why": "Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites."
-        },
-        {
-          "kind": "runtime",
-          "paths": [
-            "plugins/environment-modal-sandbox/providers/modal/backend.ts"
-          ],
-          "summary": "Native environment-modal-sandbox plugin. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.",
-          "why": "Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites."
-        },
-        {
-          "kind": "runtime",
-          "paths": [
-            "plugins/environment-modal-sandbox/providers/modal/client.ts"
-          ],
-          "summary": "Native environment-modal-sandbox plugin. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.",
-          "why": "Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites."
-        },
-        {
-          "kind": "verification",
-          "paths": [
-            "plugins/environment-modal-sandbox/providers/modal/image.test.ts"
-          ],
-          "summary": "Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.",
-          "why": "Protect the accepted behavior and its failure cases across source refreshes. Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config."
-        },
-        {
-          "kind": "runtime",
-          "paths": [
-            "plugins/environment-modal-sandbox/providers/modal/tailnet.ts"
-          ],
-          "summary": "Native environment-modal-sandbox plugin. Modal sandboxes can exchange scoped workload OIDC for preauthorized ephemeral Tailnet nodes and use the userspace SOCKS/HTTP/proxychains TCP path. Operators must configure matching workload claims/tags/ACLs and reachable BB ingress.",
-          "why": "Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config. Desktop package/release launcher owns Electron pin/native validation/profile arguments. Browser automation runtime owns browser launch flags; host provisioning owns namespace prerequisites."
-        },
-        {
-          "kind": "verification",
-          "paths": [
-            "plugins/environment-modal-sandbox/server.test.ts"
-          ],
-          "summary": "Regression/fixture coverage for the behavior above. These paths identify the relevant instruments, not a claim that every suite or live scenario has passed.",
-          "why": "Protect the accepted behavior and its failure cases across source refreshes. Modal environment plugin owns sandbox lifecycle/network command wrapping and opt-in config."
-        },
-        {
-          "kind": "runtime",
-          "paths": [
-            "plugins/environment-modal-sandbox/skills/modal-sandboxes/SKILL.md"
-          ],
-          "summary": "Guides and references describe the capability and its consumer/maintenance obligations.",
-          "why": "Make the owning contract and recovery/retirement requirements discoverable without treating historical receipts as current runtime proof."
-        },
-        {
-          "kind": "runtime",
-          "paths": [
             "plugins/plugin-api-docs/src/surfaces.ts"
           ],
           "summary": "Native plugin-api-docs plugin. A configured identity provider enriches request-scoped actors; configured Serve ownership can select the Tailnet provider automatically. A dedicated loopback Tailnet ingress keeps that route distinct from local CLI ingress.",
@@ -3785,7 +3733,6 @@
             "apps/server/test/services/p6r/native-acceptance.test.ts",
             "apps/server/test/services/threads/test-fault-barriers.test.ts",
             "packages/agent-runtime/src/runtime.codex-topology.test.ts",
-            "packages/agent-runtime/src/runtime.lifecycle.test.ts",
             "packages/agent-runtime/src/runtime.recovery.test.ts",
             "packages/db/scripts/query-costs/credentials-attachments-cases.ts",
             "packages/db/test/data/threads.test.ts",
@@ -3802,14 +3749,11 @@
             "packages/provider-bridge-protocol/recordings/claude-code/compaction/bridge\u2192runtime.current.ndjson",
             "packages/provider-bridge-protocol/recordings/claude-code/fork/bridge\u2192runtime.current.ndjson",
             "packages/provider-bridge-protocol/recordings/claude-code/plan-mode/bridge\u2192runtime.current.ndjson",
-            "packages/provider-bridge-protocol/recordings/claude-code/resume/bridge\u2192runtime.current.ndjson",
             "packages/provider-bridge-protocol/recordings/claude-code/steer/bridge\u2192runtime.current.ndjson",
-            "packages/provider-bridge-protocol/recordings/claude-code/stop-interrupt/bridge\u2192runtime.current.ndjson",
             "packages/provider-bridge-protocol/recordings/claude-code/subagent/bridge\u2192runtime.current.ndjson",
             "packages/provider-bridge-protocol/recordings/claude-code/turn-tools/bridge\u2192runtime.current.ndjson",
             "packages/provider-bridge-protocol/recordings/claude-code/user-question/bridge\u2192runtime.current.ndjson",
             "packages/provider-bridge-protocol/recordings/claude-code/web-search/bridge\u2192runtime.current.ndjson",
-            "packages/provider-bridge-protocol/recordings/row-counts.json",
             "packages/server-contract/test/contract.test.ts",
             "plugins/account-pool/src/server.test.ts",
             "tests/integration/fake/recovery/reconnect-open-work.test.ts",
@@ -3897,7 +3841,7 @@
         }
       ],
       "verification": [
-        "Current exact runtime tree: typecheck122/122, production build65/65, lint61/61 and events query-cost harness pass. Final full suite121/124 tasks with five rigorously classified assertions across three packages; exact receipts and limitations in DOWNSTREAM.md. Source checks do not establish live acceptance."
+        "0.52 candidate: full typecheck 127/127, production build 78/78 with the service Node 26.14, fresh-data smoke start healthy with the daemon package delivered. Tests: db, domain, agent-runtime, plugin-sdk, thread-view, sdk, server-contract, account-pool, provider-claude-code and server (5,013 passed) green except known exceptions: three host-daemon command-discovery fixtures under /tmp, one plugin-install golden hash in unchanged upstream code, and the retained SQL ownership guard."
       ],
       "retirement": "Reevaluate every integration adjustment on the next upstream upgrade rather than porting it mechanically.",
       "limitations": [
@@ -3920,7 +3864,7 @@
       "patches": [
         "0008-prompt-wording.patch"
       ],
-      "sourceDigest": "adc9a29eacfaa1ecaf6a05710de32c2b47409f612bad2f4aee9b2cb0d62e9452",
+      "sourceDigest": "b88bd64e2bf16edd8218ba90fa89c835af7119a882861724c3fd863c561eca53",
       "surfaces": [
         {
           "kind": "runtime",
