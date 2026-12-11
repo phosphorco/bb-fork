@@ -5,7 +5,7 @@
 This is the selected source delta: **8 capabilities / 9 patches**. It is not a deployment or live-test receipt.
 
 - Reviewed upstream: `d7a3c5d715c00f32decdbaf309e9b74e1ae89de7`
-- Reviewed result tree: `b0b79bf37b33f1ee84f7c8874ab89dc91e4a06be`
+- Reviewed result tree: `13030c3b39c278ce2d1bce1a2a27546c32700fed`
 
 The checker enforces explicit source coverage and review freshness. Each capability digest binds its primary patches and all selected patches touching the same source files, requiring shared-source dependency review. Human review establishes whether explanations and state/API identities are semantically complete. Historical notes remain in [DOWNSTREAM.md](DOWNSTREAM.md).
 
@@ -209,7 +209,7 @@ Remove bridge logic only when no supported retained database has its exact histo
 
 - [0001-retained-state-and-migrations.patch](patches/0001-retained-state-and-migrations.patch)
 
-Reviewed source digest: `41169eacad28df5d1bb56fd6aae83b0eec5f42f91a53f99f44d0e5b3258250bb`
+Reviewed source digest: `4d19c7dcb35480027f0f0f7a9b3ebdc8b52a1d51d3265b88514c1f8801e7974a`
 
 </details>
 
@@ -421,7 +421,7 @@ Retire custom authorship plumbing when upstream exposes equivalent provenance an
 - [0002-trusted-authorship-and-dispatch.patch](patches/0002-trusted-authorship-and-dispatch.patch)
 - [0009-optimistic-message-authorship.patch](patches/0009-optimistic-message-authorship.patch)
 
-Reviewed source digest: `a5592ded0509b2cf97ad364fc076ca857f05bcde87e8a526e02ae61cee11c46b`
+Reviewed source digest: `7a84c52ea1c37a09727e77a6c04045252ce3200e5e9839733acb2cfbbc2397c1`
 
 </details>
 
@@ -650,7 +650,7 @@ Retire individual seams as equivalent native SDK contracts become available.
 
 - [0003-shared-plugin-contracts.patch](patches/0003-shared-plugin-contracts.patch)
 
-Reviewed source digest: `688756e8e23e1672ac8cfb37964e3e1cc66f10ac44c3f5d1a875bdf87ebaab0a`
+Reviewed source digest: `4781ac1788867041f6678fe94bf9d1052872f6897222482afbea13edb0fd7865`
 
 </details>
 
@@ -988,7 +988,7 @@ Retire relay patches only when native provider configuration enforces the same d
 
 - [0004-inference-relay-and-provider-evidence.patch](patches/0004-inference-relay-and-provider-evidence.patch)
 
-Reviewed source digest: `a439faf4b0054adee77c65884f265084cbcda2aef745b110e155be708388cd3a`
+Reviewed source digest: `c48f2aa17a84c889760ac359be022d647d47f87073d6f70efc241e7de7502aa1`
 
 </details>
 
@@ -1132,7 +1132,7 @@ Retire individual UI seams when native SDK surfaces supply the same information.
 
 - [0005-team-navigation-and-diagnostics.patch](patches/0005-team-navigation-and-diagnostics.patch)
 
-Reviewed source digest: `03313f1b11db1b97d1b510fa183d153a8c9630f9b3d9e32d45daa9e771680417`
+Reviewed source digest: `b6eef38106988c0ca9554146b98998b86ef74f84867605999f5f7c6f0e8bfcc4`
 
 </details>
 
@@ -1334,7 +1334,7 @@ Retire the compression option correction when upstream supplies equivalent small
 
 - [0006-service-lifecycle-and-transport.patch](patches/0006-service-lifecycle-and-transport.patch)
 
-Reviewed source digest: `3d68915824c248717faa282f829db8337b44ff635f3a48e62215e18bf96e56d3`
+Reviewed source digest: `f9df9407da4d2bb60b54ab460145691f3973a8f24d2f291b92c6ba960f93065e`
 
 </details>
 
@@ -1599,6 +1599,9 @@ The selected native server, CLI, daemon and SDK must build as one cohort and ret
 - **Migrated-SQLite regression covers repeated request IDs, earliest legacy attribution absence, missing requests and foreign-thread isolation; present/missing query-cost cases document inherited JSON history growth.**
   - Why: An earliest request must never borrow later authors, editors or mention targets. The same fixture fails before the repair and passes after; native acceptance-bounded semantics remain unchanged.
   - Source: `apps/server/test/services/p6r/retry-attribution.p6r.test.ts`, `packages/db/scripts/query-costs/events-cases.ts`
+- **Generated fixtures and baselines regenerated for the downstream wire, provider events and SDK on 0.52.**
+  - Why: Keep generated outputs consistent with the retained capability changes.
+  - Source: `packages/host-daemon-contract/protocol-fingerprint.json`, `packages/provider-bridge-protocol/recordings/claude-code/resume/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/claude-code/stop-interrupt/bridge→runtime.current.ndjson`, `packages/provider-bridge-protocol/recordings/row-counts.json`, `plugins/bb-harness/skills/bb-sdk/SKILL.md`, `plugins/bb-harness/skills/bb-sdk/references/full/threads.experimental_preflightExecutionOverrides.md`, `plugins/bb-harness/skills/bb-sdk/references/full/threads.queryFacets.md`, `plugins/bb-harness/skills/bb-sdk/references/full/threads.queuedMessages.create.md`, `plugins/bb-harness/skills/bb-sdk/references/full/threads.queuedMessages.update.md`, `plugins/bb-harness/skills/bb-sdk/references/full/threads.send.md`, `plugins/bb-harness/skills/bb-sdk/references/projects.md`, `plugins/bb-harness/skills/bb-sdk/references/system.md`, `plugins/bb-harness/skills/bb-sdk/references/threads.md`, `plugins/bb-harness/skills/bb-sdk/references/threads.queue.md`, `plugins/bb-harness/skills/bb-sdk/references/threads.queuedMessages.md`, `plugins/bb-harness/skills/bb-sdk/references/threads.types.md`, `plugins/bb-harness/src/generated/sdk-catalog.snapshot.json`
 
 ### Verification references
 
@@ -1620,7 +1623,7 @@ Reevaluate every integration adjustment on the next upstream upgrade rather than
 
 - [0007-integration-and-verification.patch](patches/0007-integration-and-verification.patch)
 
-Reviewed source digest: `76a614fe9246f4c1511667173a8599c41433b2decc9a639f84d99f4f6da7dafe`
+Reviewed source digest: `4853f07a59b78cd31b727f1b4c75d0fe7693e3d5d559da82ec637f62bb369d08`
 
 </details>
 
@@ -1662,6 +1665,6 @@ Retire this wording patch when native guide configuration supports the same text
 
 - [0008-prompt-wording.patch](patches/0008-prompt-wording.patch)
 
-Reviewed source digest: `1e91006d2d0f8c2d78340f08f8e687b3b9b0893765cb9cf8a4e1684683da7902`
+Reviewed source digest: `70cf242e40ed0705d1b23ce31b699e15194033bb8f78c5becaffd715886a42be`
 
 </details>
