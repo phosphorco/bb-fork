@@ -1,4 +1,4 @@
-From c02a38980ffbf3cd63e7529c0ce5683f8b625b0e Mon Sep 17 00:00:00 2001
+From 0d46fcbb9c0b879b8be802baca55f8f11951fbb8 Mon Sep 17 00:00:00 2001
 From: Cole Lawrence <cole@colelawrence.com>
 Date: Fri, 13 Nov 2026 20:23:59 -0300
 Subject: [PATCH] Inference relay and provider evidence
@@ -71,14 +71,16 @@ Subject: [PATCH] Inference relay and provider evidence
  .../account-pool/skills/account-pool/SKILL.md |   3 +
  .../references/accounts-and-routing.md        |   6 +
  .../references/required-external-inference.md |  32 ++
- .../src/required-external-pool.test.ts        | 156 ++++++++
- .../src/required-external-pool.ts             | 225 +++++++++++
- plugins/account-pool/src/server.test.ts       |   8 +
- plugins/account-pool/src/server.ts            |  27 ++
+ plugins/account-pool/src/hub-auth.ts          |  75 ++++
+ plugins/account-pool/src/hub.ts               |  11 +-
+ .../src/required-external-pool.test.ts        | 162 ++++++++
+ .../src/required-external-pool.ts             | 202 ++++++++++
+ plugins/account-pool/src/server.test.ts       | 105 +++++
+ plugins/account-pool/src/server.ts            |  70 ++--
  .../src/native-roots/native-roots.test.ts     |   2 +-
  plugins/provider-claude-code/server.ts        |  10 +
  .../__tests__/bridge.calibration.test.ts      |  17 +
- .../src/bridge/__tests__/bridge.test.ts       | 184 +++++++++
+ .../src/bridge/__tests__/bridge.test.ts       | 186 +++++++++
  .../src/bridge/__tests__/sdk-session.test.ts  | 115 ++++++
  .../src/bridge/model-list.ts                  |   3 +
  .../src/bridge/provider-maintenance.ts        |   3 +
@@ -96,10 +98,11 @@ Subject: [PATCH] Inference relay and provider evidence
  .../src/delta-translation.test.ts             | 113 ++++++
  .../provider-codex/src/delta-translation.ts   |   8 +-
  plugins/provider-codex/src/schemas.ts         |   7 +
- 92 files changed, 3563 insertions(+), 435 deletions(-)
+ 94 files changed, 3719 insertions(+), 490 deletions(-)
  create mode 100644 packages/config/src/tailnet-default.ts
  create mode 100644 packages/config/test/tailnet-default.test.ts
  create mode 100644 plugins/account-pool/skills/account-pool/references/required-external-inference.md
+ create mode 100644 plugins/account-pool/src/hub-auth.ts
  create mode 100644 plugins/account-pool/src/required-external-pool.test.ts
  create mode 100644 plugins/account-pool/src/required-external-pool.ts
  create mode 100644 plugins/provider-claude-code/src/bridge/required-external-maintenance.test.ts
@@ -4032,12 +4035,127 @@ index 0000000000..8846f78b0f
 +`REQUIRED_EXTERNAL_POOL_CONTRACT_VERSION = 1`. Disabling this server profile
 +requires removing its required marker, not setting it to zero. Provisioning and
 +service mapping remain owned by rosetta-machine apply/check/verify.
+diff --git a/plugins/account-pool/src/hub-auth.ts b/plugins/account-pool/src/hub-auth.ts
+new file mode 100644
+index 0000000000..d865c20c06
+--- /dev/null
++++ b/plugins/account-pool/src/hub-auth.ts
+@@ -0,0 +1,75 @@
++import { HUB_TOKEN_HEADER } from "./parent-pool.js";
++import type { PoolProvider } from "./contracts.js";
++
++export const HUB_BASE_PATH = "/api/v1/plugins/account-pool/http";
++export interface PoolEnvEntry {
++  name: string;
++  experimental_secret?: boolean;
++  value: string | { serverPath: string };
++  reason: string;
++  recordValue?: boolean;
++}
++
++export function machineEnv(
++  provider: PoolProvider,
++  token: string,
++): PoolEnvEntry[] {
++  return provider === "claude"
++    ? [
++        {
++          name: "ANTHROPIC_BASE_URL",
++          value: { serverPath: HUB_BASE_PATH },
++          experimental_secret: false,
++          reason: "Routed through the Account Pooler hub",
++          recordValue: true,
++        },
++        {
++          name: "ANTHROPIC_AUTH_TOKEN",
++          value: token,
++          experimental_secret: true,
++          reason: "Account Pooler hub token for this machine",
++        },
++        {
++          name: "ANTHROPIC_CUSTOM_HEADERS",
++          experimental_secret: true,
++          value: `${HUB_TOKEN_HEADER}: ${token}`,
++          reason:
++            "A remote machine's bb proxy replaces Authorization with its host key, so the hub reads this machine's token from its own header",
++        },
++        {
++          name: "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
++          value: "1",
++          experimental_secret: false,
++          reason:
++            "Claude Code otherwise refreshes this machine's own Claude login while routed, which can spend its single-use refresh token and sign it out",
++          recordValue: true,
++        },
++      ]
++    : [
++        {
++          name: "CODEX_OPENAI_BASE_URL",
++          value: { serverPath: `${HUB_BASE_PATH}/v1` },
++          experimental_secret: false,
++          reason: "Routed through the Account Pooler hub",
++          recordValue: true,
++        },
++        {
++          name: "CODEX_POOL_AUTH_TOKEN",
++          value: token,
++          experimental_secret: true,
++          reason: "Account Pooler hub token for this machine",
++        },
++      ];
++}
++
++export function machineToken(request: Request): string | null {
++  return (
++    request.headers.get(HUB_TOKEN_HEADER) ??
++    readBearer(request.headers.get("authorization"))
++  );
++}
++
++function readBearer(value: string | null): string | null {
++  if (value === null) return null;
++  return /^Bearer\s+(.+)$/iu.exec(value)?.[1] ?? null;
++}
+diff --git a/plugins/account-pool/src/hub.ts b/plugins/account-pool/src/hub.ts
+index 0ba2b9bd44..ed40fa24f9 100644
+--- a/plugins/account-pool/src/hub.ts
++++ b/plugins/account-pool/src/hub.ts
+@@ -1,3 +1,4 @@
++import { machineToken } from "./hub-auth.js";
+ import { experimental_sliceUtf16Head as sliceUtf16Head } from "@get-bb/plugin-sdk";
+ import {
+   retryAvailabilitySchema,
+@@ -214,10 +215,7 @@ export class AccountPoolHub {
+   }
+ 
+   async authenticate(request: Request): Promise<string | null> {
+-    const token =
+-      request.headers.get("x-bb-account-pool-token") ??
+-      readBearer(request.headers.get("authorization"));
+-    return this.options.hubTokens.authenticate(token);
++    return this.options.hubTokens.authenticate(machineToken(request));
+   }
+ 
+   async replaceSecret(accountId: string, secret: AccountSecret): Promise<void> {
+@@ -1894,11 +1892,6 @@ export function createHub(options: {
+   });
+ }
+ 
+-function readBearer(value: string | null): string | null {
+-  if (value === null) return null;
+-  return /^Bearer\s+(.+)$/iu.exec(value)?.[1] ?? null;
+-}
+-
+ function accessTokenUnexpired(
+   secret: Extract<AccountSecret, { kind: "oauth" }>,
+   now: number,
 diff --git a/plugins/account-pool/src/required-external-pool.test.ts b/plugins/account-pool/src/required-external-pool.test.ts
 new file mode 100644
-index 0000000000..ec7fb8593e
+index 0000000000..5c6b3dd03a
 --- /dev/null
 +++ b/plugins/account-pool/src/required-external-pool.test.ts
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,162 @@
++import { machineToken } from "./hub-auth.js";
 +import { describe, expect, it, vi } from "vitest";
 +import {
 +  externalPoolSelected,
@@ -4106,6 +4224,7 @@ index 0000000000..ec7fb8593e
 +      },
 +      body: "{}",
 +    });
++    expect(machineToken(request)).toBe("hub");
 +    expect(
 +      await (
 +        await externalRelay(request, "/v1/responses", env, upstream)
@@ -4157,7 +4276,11 @@ index 0000000000..ec7fb8593e
 +      });
 +      expect(
 +        entries
-+          .filter((entry) => entry.name !== tokenName)
++          .filter(
++            (entry) =>
++              entry.name !== tokenName &&
++              entry.name !== "ANTHROPIC_CUSTOM_HEADERS",
++          )
 +          .every((entry) => entry.experimental_secret === false),
 +      ).toBe(true);
 +      expect(
@@ -4196,17 +4319,18 @@ index 0000000000..ec7fb8593e
 +});
 diff --git a/plugins/account-pool/src/required-external-pool.ts b/plugins/account-pool/src/required-external-pool.ts
 new file mode 100644
-index 0000000000..683b00cb49
+index 0000000000..0f8614ac96
 --- /dev/null
 +++ b/plugins/account-pool/src/required-external-pool.ts
-@@ -0,0 +1,225 @@
+@@ -0,0 +1,202 @@
++import { machineEnv, machineToken } from "./hub-auth.js";
++import { HUB_TOKEN_HEADER } from "./parent-pool.js";
 +import path from "node:path";
 +import type { BbPluginApi } from "@get-bb/plugin-sdk";
 +import { HubTokenStore } from "./store.js";
 +
 +export const REQUIRED_EXTERNAL_POOL_CONTRACT_VERSION = 1;
 +
-+const ROOT = "/api/v1/plugins/account-pool/http";
 +export function externalPoolSelected(env: NodeJS.ProcessEnv): boolean {
 +  return env.BB_ACCOUNT_POOL_EXTERNAL_REQUIRED !== undefined;
 +}
@@ -4258,7 +4382,7 @@ index 0000000000..683b00cb49
 +      [
 +        "authorization",
 +        "x-api-key",
-+        "x-bb-account-pool-token",
++        HUB_TOKEN_HEADER,
 +        "host",
 +        "content-length",
 +        "connection",
@@ -4319,16 +4443,6 @@ index 0000000000..683b00cb49
 +        provider === "claude"
 +          ? [
 +              {
-+                name: "ANTHROPIC_BASE_URL",
-+                value: { serverPath: ROOT },
-+                experimental_secret: false,
-+              },
-+              {
-+                name: "ANTHROPIC_AUTH_TOKEN",
-+                value: token,
-+                experimental_secret: true,
-+              },
-+              {
 +                name: "ANTHROPIC_API_KEY",
 +                value: "",
 +                experimental_secret: false,
@@ -4349,18 +4463,7 @@ index 0000000000..683b00cb49
 +                experimental_secret: false,
 +              },
 +            ]
-+          : [
-+              {
-+                name: "CODEX_OPENAI_BASE_URL",
-+                value: { serverPath: `${ROOT}/v1` },
-+                experimental_secret: false,
-+              },
-+              {
-+                name: "CODEX_POOL_AUTH_TOKEN",
-+                value: token,
-+                experimental_secret: true,
-+              },
-+            ];
++          : [];
 +      entries.push(
 +        {
 +          name: "BB_ACCOUNT_POOL_EXTERNAL_REQUIRED",
@@ -4378,10 +4481,13 @@ index 0000000000..683b00cb49
 +          experimental_secret: false,
 +        },
 +      );
-+      return entries.map((entry) => ({
-+        ...entry,
-+        reason: "Required BB external inference route",
-+      }));
++      return [
++        ...machineEnv(provider, token),
++        ...entries.map((entry) => ({
++          ...entry,
++          reason: "Required BB external inference route",
++        })),
++      ];
 +    };
 +  bb.providers.experimental_contributeEnv("claude-code", contribute("claude"));
 +  bb.providers.experimental_contributeEnv("codex", contribute("codex"));
@@ -4411,13 +4517,7 @@ index 0000000000..683b00cb49
 +      route,
 +      async (context) => {
 +        const request = context.req.raw;
-+        const presented =
-+          request.headers.get("x-bb-account-pool-token") ??
-+          /^Bearer\s+(.+)$/i.exec(
-+            request.headers.get("authorization") ?? "",
-+          )?.[1] ??
-+          null;
-+        if ((await tokens.authenticate(presented)) === null)
++        if ((await tokens.authenticate(machineToken(request))) === null)
 +          return new Response(null, { status: 401 });
 +        return externalRelay(request, route, env, upstream);
 +      },
@@ -4426,10 +4526,113 @@ index 0000000000..683b00cb49
 +  }
 +}
 diff --git a/plugins/account-pool/src/server.test.ts b/plugins/account-pool/src/server.test.ts
-index 09c3080fc0..d8ff1cc024 100644
+index 09c3080fc0..d16e06e6b1 100644
 --- a/plugins/account-pool/src/server.test.ts
 +++ b/plugins/account-pool/src/server.test.ts
-@@ -2073,12 +2073,14 @@ describe("Account Pool plugin", () => {
+@@ -623,6 +623,102 @@ describe("Account Pool config schema", () => {
+ });
+ 
+ describe("Account Pool plugin", () => {
++  it.each(["claude", "codex"] as const)(
++    "classifies every %s machine setting in both pool modes",
++    async (provider) => {
++      const native = await createOAuthRequestFixture(
++        provider,
++        async () => Response.json({}),
++        Date.now,
++      );
++      const dataDir = await mkdtemp(path.join(tmpdir(), "bb-external-test-"));
++      const relay = createFakePluginHost({ pluginId: "account-pool", dataDir });
++      cleanups.push(async () => {
++        await relay.harness.lifecycle.dispose();
++        await fs.rm(dataDir, { recursive: true, force: true });
++      });
++      await createAccountPoolPlugin({
++        env: {
++          BB_ACCOUNT_POOL_EXTERNAL_REQUIRED: "1",
++          BB_ACCOUNT_POOL_EXTERNAL_URL: "https://inference.example.ts.net",
++          BB_ACCOUNT_POOL_EXTERNAL_TOKEN: "server-only",
++        },
++      })(relay.bb);
++      const claude = provider === "claude";
++      const shared = claude
++        ? [
++            "ANTHROPIC_BASE_URL",
++            "ANTHROPIC_AUTH_TOKEN",
++            "ANTHROPIC_CUSTOM_HEADERS",
++            "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
++          ]
++        : ["CODEX_OPENAI_BASE_URL", "CODEX_POOL_AUTH_TOKEN"];
++      const nativeOnly = [
++        "BB_ACCOUNT_POOL_PARENT_URL",
++        "BB_ACCOUNT_POOL_PARENT_TOKEN",
++        ...(claude
++          ? [
++              "ENABLE_TOOL_SEARCH",
++              "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL",
++              "BB_CLAUDE_MODELS_URL",
++              "ENABLE_PROMPT_CACHING_1H",
++            ]
++          : []),
++      ];
++      const relayOnly = [
++        "BB_ACCOUNT_POOL_EXTERNAL_REQUIRED",
++        "BB_ACCOUNT_POOL_EXTERNAL_URL",
++        "BB_ACCOUNT_POOL_EXTERNAL_TOKEN",
++        ...(claude
++          ? [
++              "ANTHROPIC_API_KEY",
++              "CLAUDE_CODE_USE_BEDROCK",
++              "CLAUDE_CODE_USE_VERTEX",
++              "CLAUDE_CODE_USE_FOUNDRY",
++            ]
++          : []),
++      ];
++      async function settings(host: Fixture["host"], only: string[]) {
++        const entries = await host.harness.behavior.resolveProviderEnv(
++          claude ? "claude-code" : "codex",
++          {
++            threadId: "test",
++            projectId: "project",
++            hostId: "host-one",
++          },
++        );
++        expect(entries.map((e) => e.name).sort()).toEqual(
++          [...shared, ...only].sort(),
++        );
++        const token = entries.find((e) => e.name === shared[1])?.value;
++        if (typeof token !== "string" || !token || token === "server-only")
++          throw new Error("Missing machine token");
++        if (claude) {
++          expect(
++            entries.find((e) => e.name === "ANTHROPIC_CUSTOM_HEADERS")?.value,
++          ).toBe(`x-bb-account-pool-token: ${token}`);
++          expect(
++            entries.find(
++              (e) => e.name === "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
++            )?.value,
++          ).toBe("1");
++        }
++        return entries
++          .filter((e) => shared.includes(e.name))
++          .map((e) => {
++            if (typeof e.value !== "string" || !e.value.includes(token))
++              return e;
++            expect(e.experimental_secret).toBe(true);
++            expect(e.recordValue).not.toBe(true);
++            return { ...e, value: e.value.replace(token, "<machine>") };
++          });
++      }
++      expect(await settings(relay, relayOnly)).toEqual(
++        await settings(native.host, nativeOnly),
++      );
++    },
++  );
++
+   it("removes persisted cache debugging settings while preserving pool configuration across reloads", async () => {
+     const dataDir = await mkdtemp(
+       path.join(tmpdir(), "bb-account-pool-config-upgrade-"),
+@@ -2073,17 +2169,20 @@ describe("Account Pool plugin", () => {
      expect(first).toEqual([
        {
          name: "ANTHROPIC_BASE_URL",
@@ -4444,7 +4647,13 @@ index 09c3080fc0..d8ff1cc024 100644
          value: fixture.key,
          reason: "Account Pooler hub token for this machine",
        },
-@@ -2097,6 +2099,7 @@ describe("Account Pool plugin", () => {
+       {
+         name: "ANTHROPIC_CUSTOM_HEADERS",
++        experimental_secret: true,
+         value: `x-bb-account-pool-token: ${fixture.key}`,
+         reason:
+           "A remote machine's bb proxy replaces Authorization with its host key, so the hub reads this machine's token from its own header",
+@@ -2097,6 +2196,7 @@ describe("Account Pool plugin", () => {
        },
        {
          name: "ENABLE_TOOL_SEARCH",
@@ -4452,7 +4661,7 @@ index 09c3080fc0..d8ff1cc024 100644
          value: "true",
          reason:
            "Claude Code turns tool search off behind a custom base URL; the hub forwards tool_reference blocks",
-@@ -2104,6 +2107,7 @@ describe("Account Pool plugin", () => {
+@@ -2104,6 +2204,7 @@ describe("Account Pool plugin", () => {
        },
        {
          name: "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL",
@@ -4460,7 +4669,7 @@ index 09c3080fc0..d8ff1cc024 100644
          value: "1",
          reason:
            "Claude Code limits Opus to a 200k context window behind a custom base URL; the hub forwards to Anthropic's API",
-@@ -2120,12 +2124,14 @@ describe("Account Pool plugin", () => {
+@@ -2120,12 +2221,14 @@ describe("Account Pool plugin", () => {
        },
        {
          name: "BB_ACCOUNT_POOL_PARENT_URL",
@@ -4475,7 +4684,7 @@ index 09c3080fc0..d8ff1cc024 100644
          value: fixture.key,
          reason: "Account Pooler hub token for this machine",
        },
-@@ -2303,6 +2309,7 @@ describe("Account Pool plugin", () => {
+@@ -2303,6 +2406,7 @@ describe("Account Pool plugin", () => {
      await expect(cacheEntry()).resolves.toEqual({
        name: "ENABLE_PROMPT_CACHING_1H",
        value: "1",
@@ -4483,7 +4692,7 @@ index 09c3080fc0..d8ff1cc024 100644
        reason:
          "Claude Code uses a 5-minute prompt cache behind a custom base URL; subscription accounts get the 1-hour cache Claude Code uses for a direct subscription login",
        recordValue: true,
-@@ -8942,6 +8949,7 @@ describe("Account Pool nested proxy", () => {
+@@ -8942,6 +9046,7 @@ describe("Account Pool nested proxy", () => {
      PROVIDER_ENV[provider].map((name) => ({
        name,
        value: "",
@@ -4492,10 +4701,15 @@ index 09c3080fc0..d8ff1cc024 100644
          "Account Pooler is isolated from the parent bb server's pool on this instance",
        recordValue: true,
 diff --git a/plugins/account-pool/src/server.ts b/plugins/account-pool/src/server.ts
-index 9c522e9be7..a4fdcd3c2d 100644
+index 9c522e9be7..d679e32697 100644
 --- a/plugins/account-pool/src/server.ts
 +++ b/plugins/account-pool/src/server.ts
-@@ -5,6 +5,10 @@ import {
+@@ -1,3 +1,4 @@
++import { HUB_BASE_PATH, machineEnv, type PoolEnvEntry } from "./hub-auth.js";
+ import {
+   retryAvailabilityContract,
+   retryAvailabilityMethod,
+@@ -5,6 +6,10 @@ import {
  } from "./retry-contract.js";
  import { modelFamily } from "./quota.js";
  import { modelFamilySchema } from "./contracts.js";
@@ -4506,15 +4720,37 @@ index 9c522e9be7..a4fdcd3c2d 100644
  import { registerUsageSource } from "./usage-source.js";
  import {
    createUpstreamTransport,
-@@ -95,6 +99,7 @@ const PROVIDER_ROUTING_ENV: Record<PoolProvider, readonly string[]> = {
+@@ -24,7 +29,6 @@ import {
+ } from "./contracts.js";
+ import {
+   AVAILABILITY_PATH,
+-  HUB_TOKEN_HEADER,
+   PARENT_TOKEN_ENV,
+   PARENT_URL_ENV,
+   ParentAvailability,
+@@ -75,7 +79,6 @@ export interface AccountPoolPluginOptions {
  
- interface PoolEnvEntry {
-   name: string;
-+  experimental_secret?: boolean;
-   value: string | { serverPath: string };
-   reason: string;
-   recordValue?: boolean;
-@@ -108,6 +113,16 @@ export function createAccountPoolPlugin(
+ const DISPOSE_INSPECTION_TIMEOUT_MS = 2_000;
+ const DISPOSE_INSPECTION_TIMEOUT = Symbol("dispose-inspection-timeout");
+-const HUB_BASE_PATH = "/api/v1/plugins/account-pool/http";
+ const CLAUDE_MODELS_ROUTE = "/claude/v1/models";
+ const PLUGIN_ROUTE_PATH: Record<PoolProvider, string> = {
+   claude: "",
+@@ -93,13 +96,6 @@ const PROVIDER_ROUTING_ENV: Record<PoolProvider, readonly string[]> = {
+   codex: ["CODEX_OPENAI_BASE_URL", "CODEX_POOL_AUTH_TOKEN"],
+ };
+ 
+-interface PoolEnvEntry {
+-  name: string;
+-  value: string | { serverPath: string };
+-  reason: string;
+-  recordValue?: boolean;
+-}
+-
+ export function helloResponse(): Response {
+   return new Response(null, { status: 200 });
+ }
+@@ -108,6 +104,16 @@ export function createAccountPoolPlugin(
    options: AccountPoolPluginOptions = {},
  ) {
    return async function accountPoolPlugin(bb: BbPluginApi): Promise<void> {
@@ -4531,7 +4767,7 @@ index 9c522e9be7..a4fdcd3c2d 100644
      const storedConfig = z
        .record(z.string(), z.unknown())
        .parse((await bb.storage.kv.get("config")) ?? {});
-@@ -335,12 +350,14 @@ export function createAccountPoolPlugin(
+@@ -335,12 +341,14 @@ export function createAccountPoolPlugin(
        {
          name: PARENT_URL_ENV,
          value: { serverPath: HUB_BASE_PATH },
@@ -4546,7 +4782,7 @@ index 9c522e9be7..a4fdcd3c2d 100644
          reason: "Account Pooler hub token for this machine",
        },
      ];
-@@ -348,6 +365,7 @@ export function createAccountPoolPlugin(
+@@ -348,6 +356,7 @@ export function createAccountPoolPlugin(
        PROVIDER_ROUTING_ENV[provider].map((name) => ({
          name,
          value: "",
@@ -4554,7 +4790,7 @@ index 9c522e9be7..a4fdcd3c2d 100644
          reason:
            "Account Pooler is isolated from the parent bb server's pool on this instance",
          recordValue: true,
-@@ -384,6 +402,7 @@ export function createAccountPoolPlugin(
+@@ -384,6 +393,7 @@ export function createAccountPoolPlugin(
              {
                name: "ENABLE_PROMPT_CACHING_1H",
                value: "1",
@@ -4562,30 +4798,35 @@ index 9c522e9be7..a4fdcd3c2d 100644
                reason:
                  "Claude Code uses a 5-minute prompt cache behind a custom base URL; subscription accounts get the 1-hour cache Claude Code uses for a direct subscription login",
                recordValue: true,
-@@ -405,12 +424,14 @@ export function createAccountPoolPlugin(
-         {
-           name: "ANTHROPIC_BASE_URL",
-           value: { serverPath: HUB_BASE_PATH },
-+          experimental_secret: false,
-           reason: "Routed through the Account Pooler hub",
-           recordValue: true,
-         },
-         {
-           name: "ANTHROPIC_AUTH_TOKEN",
-           value: token,
-+          experimental_secret: true,
-           reason: "Account Pooler hub token for this machine",
-         },
-         {
-@@ -422,6 +443,7 @@ export function createAccountPoolPlugin(
-         {
-           name: "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
-           value: "1",
-+          experimental_secret: false,
-           reason:
-             "Claude Code otherwise refreshes this machine's own Claude login while routed, which can spend its single-use refresh token and sign it out",
-           recordValue: true,
-@@ -429,6 +451,7 @@ export function createAccountPoolPlugin(
+@@ -402,33 +412,11 @@ export function createAccountPoolPlugin(
+     bb.providers.experimental_contributeEnv(
+       "claude-code",
+       contributeFor("claude", async (token) => [
+-        {
+-          name: "ANTHROPIC_BASE_URL",
+-          value: { serverPath: HUB_BASE_PATH },
+-          reason: "Routed through the Account Pooler hub",
+-          recordValue: true,
+-        },
+-        {
+-          name: "ANTHROPIC_AUTH_TOKEN",
+-          value: token,
+-          reason: "Account Pooler hub token for this machine",
+-        },
+-        {
+-          name: "ANTHROPIC_CUSTOM_HEADERS",
+-          value: `${HUB_TOKEN_HEADER}: ${token}`,
+-          reason:
+-            "A remote machine's bb proxy replaces Authorization with its host key, so the hub reads this machine's token from its own header",
+-        },
+-        {
+-          name: "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
+-          value: "1",
+-          reason:
+-            "Claude Code otherwise refreshes this machine's own Claude login while routed, which can spend its single-use refresh token and sign it out",
+-          recordValue: true,
+-        },
++        ...machineEnv("claude", token),
          {
            name: "ENABLE_TOOL_SEARCH",
            value: "true",
@@ -4593,7 +4834,7 @@ index 9c522e9be7..a4fdcd3c2d 100644
            reason:
              "Claude Code turns tool search off behind a custom base URL; the hub forwards tool_reference blocks",
            recordValue: true,
-@@ -436,6 +459,7 @@ export function createAccountPoolPlugin(
+@@ -436,6 +424,7 @@ export function createAccountPoolPlugin(
          {
            name: "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL",
            value: "1",
@@ -4601,7 +4842,7 @@ index 9c522e9be7..a4fdcd3c2d 100644
            reason:
              "Claude Code limits Opus to a 200k context window behind a custom base URL; the hub forwards to Anthropic's API",
            recordValue: true,
-@@ -443,6 +467,7 @@ export function createAccountPoolPlugin(
+@@ -443,6 +432,7 @@ export function createAccountPoolPlugin(
          {
            name: "BB_CLAUDE_MODELS_URL",
            value: { serverPath: `${HUB_BASE_PATH}${CLAUDE_MODELS_ROUTE}` },
@@ -4609,21 +4850,27 @@ index 9c522e9be7..a4fdcd3c2d 100644
            reason:
              "Claude Code lists only its cached models behind a custom base URL; bb lists the pooled accounts' models from the hub",
            recordValue: true,
-@@ -459,12 +484,14 @@ export function createAccountPoolPlugin(
-         {
-           name: "CODEX_OPENAI_BASE_URL",
-           value: { serverPath: `${HUB_BASE_PATH}/v1` },
-+          experimental_secret: false,
-           reason: "Routed through the Account Pooler hub",
-           recordValue: true,
-         },
-         {
-           name: "CODEX_POOL_AUTH_TOKEN",
-           value: token,
-+          experimental_secret: true,
-           reason: "Account Pooler hub token for this machine",
-         },
-       ]),
+@@ -455,19 +445,7 @@ export function createAccountPoolPlugin(
+     );
+     bb.providers.experimental_contributeEnv(
+       "codex",
+-      contributeFor("codex", async (token) => [
+-        {
+-          name: "CODEX_OPENAI_BASE_URL",
+-          value: { serverPath: `${HUB_BASE_PATH}/v1` },
+-          reason: "Routed through the Account Pooler hub",
+-          recordValue: true,
+-        },
+-        {
+-          name: "CODEX_POOL_AUTH_TOKEN",
+-          value: token,
+-          reason: "Account Pooler hub token for this machine",
+-        },
+-      ]),
++      contributeFor("codex", async (token) => machineEnv("codex", token)),
+     );
+     bb.providers.experimental_contributeEnvHealth("codex", () =>
+       proxiedHealth("codex"),
 diff --git a/plugins/provider-acp/src/native-roots/native-roots.test.ts b/plugins/provider-acp/src/native-roots/native-roots.test.ts
 index 867d92dc69..b54257c8c3 100644
 --- a/plugins/provider-acp/src/native-roots/native-roots.test.ts
@@ -4739,7 +4986,7 @@ index 16a30b869f..a1f0b35898 100644
      kind: "approval",
      reason: "Automatic review requires user escalation",
 diff --git a/plugins/provider-claude-code/src/bridge/__tests__/bridge.test.ts b/plugins/provider-claude-code/src/bridge/__tests__/bridge.test.ts
-index 1eb5e94998..4b077fa371 100644
+index 1eb5e94998..bf9245105c 100644
 --- a/plugins/provider-claude-code/src/bridge/__tests__/bridge.test.ts
 +++ b/plugins/provider-claude-code/src/bridge/__tests__/bridge.test.ts
 @@ -775,6 +775,158 @@ describe("bridge", () => {
@@ -4901,7 +5148,7 @@ index 1eb5e94998..4b077fa371 100644
    it.each([
      [200_000, false],
      [1_000_000, false],
-@@ -4368,6 +4520,38 @@ describe("bridge", () => {
+@@ -4368,6 +4520,40 @@ describe("bridge", () => {
      expect(close).toHaveBeenCalledOnce();
    });
  
@@ -4926,6 +5173,8 @@ index 1eb5e94998..4b077fa371 100644
 +      await bridge.waitForResponse(1);
 +      const options = getLatestQueryOptions();
 +      expect(options.env?.BB_ACCOUNT_POOL_EXTERNAL_REQUIRED).toBe("1");
++      expect(options.env?.ANTHROPIC_CUSTOM_HEADERS).toBe(`x-bb-account-pool-token: ${options.env?.ANTHROPIC_AUTH_TOKEN}`);
++      expect(options.env?.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST).toBe("1");
 +      expect(options.env?.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe("1");
 +      expect(options.env?.BB_ACCOUNT_POOL_EXTERNAL_TOKEN).toBe("");
 +      expect(options.env?.BB_ACCOUNT_POOL_EXTERNAL_URL).toBe("");
