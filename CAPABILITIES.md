@@ -5,7 +5,7 @@
 This is the selected source delta: **8 capabilities / 9 patches**. It is not a deployment or live-test receipt.
 
 - Reviewed upstream: `d7a3c5d715c00f32decdbaf309e9b74e1ae89de7`
-- Reviewed result tree: `02c482f7d3fcfd5a8864ffa02768e2166c528bb0`
+- Reviewed result tree: `4e9e1538fba2f1cbb9958c2468095d2d321d2ef2`
 
 The checker enforces explicit source coverage and review freshness. Each capability digest binds its primary patches and all selected patches touching the same source files, requiring shared-source dependency review. Human review establishes whether explanations and state/API identities are semantically complete. Historical notes remain in [DOWNSTREAM.md](DOWNSTREAM.md).
 
@@ -209,7 +209,7 @@ Remove bridge logic only when no supported retained database has its exact histo
 
 - [0001-retained-state-and-migrations.patch](patches/0001-retained-state-and-migrations.patch)
 
-Reviewed source digest: `e36cdc5343dd756187000024763ad7eff8210251753997257412812fae896cf7`
+Reviewed source digest: `67a83edd4b1715baa5d50afc1d09def72fe7f6db1ffa6c1123021288460f58bc`
 
 </details>
 
@@ -421,7 +421,7 @@ Retire custom authorship plumbing when upstream exposes equivalent provenance an
 - [0002-trusted-authorship-and-dispatch.patch](patches/0002-trusted-authorship-and-dispatch.patch)
 - [0009-optimistic-message-authorship.patch](patches/0009-optimistic-message-authorship.patch)
 
-Reviewed source digest: `983427d91006e5538b5fd02e339a81a763418abc83ab81a22f610a4531f4a5f3`
+Reviewed source digest: `9975a19656ef69ef0b187ad09e98bbc3059af364b63874b63f7d01a215c8c0fe`
 
 </details>
 
@@ -650,7 +650,7 @@ Retire individual seams as equivalent native SDK contracts become available.
 
 - [0003-shared-plugin-contracts.patch](patches/0003-shared-plugin-contracts.patch)
 
-Reviewed source digest: `9dabde832fffdbcdb799f5f7e513c51a7fbede4f414b0b582f5ebb1b1d48f745`
+Reviewed source digest: `7d8d6d2392236bbe745e2c1689d22e471f3227dee9e67bc0061a1eb6254c6325`
 
 </details>
 
@@ -993,7 +993,7 @@ Retire relay patches only when native provider configuration enforces the same d
 
 - [0004-inference-relay-and-provider-evidence.patch](patches/0004-inference-relay-and-provider-evidence.patch)
 
-Reviewed source digest: `48e7b7ac7b889f91180c85d0d370de6c480b2641a308ead8bbb636217fdea95f`
+Reviewed source digest: `38387d64c0579cfd15879ebb1626f918dca37cee9021a14a66495be58cd2eccf`
 
 </details>
 
@@ -1137,7 +1137,7 @@ Retire individual UI seams when native SDK surfaces supply the same information.
 
 - [0005-team-navigation-and-diagnostics.patch](patches/0005-team-navigation-and-diagnostics.patch)
 
-Reviewed source digest: `8641e8a7dec8fb8510447c29a4419218b664aa0d9f17a24e5907ea12a1a9688d`
+Reviewed source digest: `b709a07e7f614265d88ed61f1ace4535d68445bd327640c46d140b36cce283a2`
 
 </details>
 
@@ -1183,8 +1183,8 @@ Company startup policy must preserve valid native realtime traffic while avoidin
   - Visibility: public
   - State/API identities: `registerSystemRoutes`
   - Source: `apps/server/src/routes/system.ts`
-- **Reads bounded gateway /v1/models through operator-held required relay/key; returns provider-appropriate model facts and selectedOnlyModels.**
-  - Why: Keep model discovery on the same mandatory inference path while workers receive catalog facts, not gateway keys. Contract obligations: Opt-in BB_ACCOUNT_POOL_EXTERNAL_REQUIRED=1, HTTPS ts.net root origin and nonblank token; errors fail without native direct-provider fallback. This is an outbound gateway consumption contract, not a new public BB REST endpoint. Consumers: packages/host-daemon-contract/src/commands.ts, apps/server/src/services/providers/provider-model-catalog-store.ts.
+- **Reads bounded gateway /v1/models through operator-held required relay/key; preserves gateway order and deduplicates Claude IDs across current, legacy and future families. Codex filtering and selectedOnlyModels are unchanged.**
+  - Why: Native pickers and plugins cannot recover IDs discarded before worker dispatch. Retire this prefix check when upstream owns required gateway discovery. Keep model discovery on the same mandatory inference path while workers receive catalog facts, not gateway keys. Contract obligations: Opt-in BB_ACCOUNT_POOL_EXTERNAL_REQUIRED=1, HTTPS ts.net root origin and nonblank token; errors fail without native direct-provider fallback. This is an outbound gateway consumption contract, not a new public BB REST endpoint. Consumers: packages/host-daemon-contract/src/commands.ts, apps/server/src/services/providers/provider-model-catalog-store.ts.
   - Visibility: private
   - State/API identities: `readRequiredExternalModelCatalog`
   - Source: `apps/server/src/services/providers/required-external-model-catalog.ts`
@@ -1339,7 +1339,7 @@ Retire the compression option correction when upstream supplies equivalent small
 
 - [0006-service-lifecycle-and-transport.patch](patches/0006-service-lifecycle-and-transport.patch)
 
-Reviewed source digest: `ba9140bf1a30e0eb777fad140cff66eed83c6de46750d70f7a4baf2f4452e6b6`
+Reviewed source digest: `715872b676edd4745fabfd2b639b06a32611bfec1105e0e0eb33e5398c25592e`
 
 </details>
 
@@ -1628,7 +1628,7 @@ Reevaluate every integration adjustment on the next upstream upgrade rather than
 
 - [0007-integration-and-verification.patch](patches/0007-integration-and-verification.patch)
 
-Reviewed source digest: `d9fdeedeaec5c8952f83d572148d17d377b751f25888e1f5c215994259b01f16`
+Reviewed source digest: `bc2ef03faf3b9fd39a0f8738a7f31bc4a04c9a13bae6fd187b20f8be2b364c38`
 
 </details>
 
@@ -1670,6 +1670,6 @@ Retire this wording patch when native guide configuration supports the same text
 
 - [0008-prompt-wording.patch](patches/0008-prompt-wording.patch)
 
-Reviewed source digest: `d86fde533cfb278d81f83b33d18acb2ed2b2483a962e49ea13ba69dfd3c6d642`
+Reviewed source digest: `e75b1096a580cd0c09def93f0226e7f17dce16545e575a9280694db7f34e3ca7`
 
 </details>
