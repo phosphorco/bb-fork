@@ -5,7 +5,7 @@
 This is the selected source delta: **8 capabilities / 9 patches**. It is not a deployment or live-test receipt.
 
 - Reviewed upstream: `d7a3c5d715c00f32decdbaf309e9b74e1ae89de7`
-- Reviewed result tree: `4e9e1538fba2f1cbb9958c2468095d2d321d2ef2`
+- Reviewed result tree: `1c958e3eb4c4579440358ea40b5129f68df0d165`
 
 The checker enforces explicit source coverage and review freshness. Each capability digest binds its primary patches and all selected patches touching the same source files, requiring shared-source dependency review. Human review establishes whether explanations and state/API identities are semantically complete. Historical notes remain in [DOWNSTREAM.md](DOWNSTREAM.md).
 
@@ -666,6 +666,7 @@ Company inference must continue through the configured relay and retain exact pr
 - The native running-turn approval-preservation and skill reconfiguration implementations remain authoritative. Per-thread storage write grants remain narrowed by upstream; explicit environment credential classification and required relay routing are retained.
 - On 0.52, upstream records provider.env-resolved values only with recordValue. Downstream keeps non-secret values visible: secret classification decides visibility, plugin experimental_secret is optional (an entry with neither classification is treated as secret), machine/project/Git entries set recordValue from their classification, host shell values stay recorded, the provider-env-values history pruner completes without rewriting events, and legacy conversion drops only masked markers. Secret values are omitted rather than written as a masked marker.
 - Native and required Account Pooler share machine authentication for Claude and Codex. Remote Claude carries the secret x-bb-account-pool-token in ANTHROPIC_CUSTOM_HEADERS because the machine proxy replaces Authorization. CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST prevents personal login refresh. External policy still owns model discovery and strips the machine credential before forwarding. No public SDK, route, storage or migration changes.
+- Required external routes share one Account Pooler HTTP/1.1 transport per plugin instance. Reuse the upstream transport to isolate requests from shared HTTP/2 stream resets. Dispose it with the plugin. Explicitly injected test transports remain caller-owned. No new retry, provider selection, credential, storage or wire behavior.
 
 ### Responsibility
 
@@ -993,7 +994,7 @@ Retire relay patches only when native provider configuration enforces the same d
 
 - [0004-inference-relay-and-provider-evidence.patch](patches/0004-inference-relay-and-provider-evidence.patch)
 
-Reviewed source digest: `38387d64c0579cfd15879ebb1626f918dca37cee9021a14a66495be58cd2eccf`
+Reviewed source digest: `e33de84f1e1757979e339aa82bfc803393c3aa1bbaae2c0e7b7dc8fde2a325f2`
 
 </details>
 
@@ -1628,7 +1629,7 @@ Reevaluate every integration adjustment on the next upstream upgrade rather than
 
 - [0007-integration-and-verification.patch](patches/0007-integration-and-verification.patch)
 
-Reviewed source digest: `bc2ef03faf3b9fd39a0f8738a7f31bc4a04c9a13bae6fd187b20f8be2b364c38`
+Reviewed source digest: `78d0d256a9ceadd315e8e09d3537f297120b227f2b6a9f63233aee85793e80c8`
 
 </details>
 
